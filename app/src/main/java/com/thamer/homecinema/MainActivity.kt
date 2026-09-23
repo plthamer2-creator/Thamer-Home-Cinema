@@ -42,7 +42,6 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.thamer.homecinema.ui.theme.CinemaBlack
 import com.thamer.homecinema.ui.theme.CinemaFocus
-import com.thamer.homecinema.ui.theme.CinemaGraphite
 import com.thamer.homecinema.ui.theme.CinemaMuted
 import com.thamer.homecinema.ui.theme.CinemaSilver
 import com.thamer.homecinema.ui.theme.CinemaWhite
