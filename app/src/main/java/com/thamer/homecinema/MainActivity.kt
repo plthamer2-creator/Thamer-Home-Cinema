@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
-import com.thamer.homecinema.ui.theme.CinemaAccent
 import com.thamer.homecinema.ui.theme.CinemaBlack
 import com.thamer.homecinema.ui.theme.CinemaFocus
 import com.thamer.homecinema.ui.theme.CinemaGraphite
