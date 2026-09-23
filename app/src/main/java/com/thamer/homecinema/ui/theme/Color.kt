@@ -2,10 +2,11 @@ package com.thamer.homecinema.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val CinemaBlack = Color(0xFF07090C)
+val CinemaGraphite = Color(0xFF11161D)
+val CinemaPanel = Color(0xFF171D24)
+val CinemaSilver = Color(0xFFD7DCE2)
+val CinemaMuted = Color(0xFF8D98A5)
+val CinemaAccent = Color(0xFF6E7F91)
+val CinemaFocus = Color(0xFFC7D0D9)
+val CinemaWhite = Color(0xFFF4F6F8)
