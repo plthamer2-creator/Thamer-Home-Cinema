@@ -336,13 +336,16 @@ private fun PosterCard(item: MediaCard) {
                 .height(108.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
-                    if (focused) CinemaFocus
-                    else Brush.linearGradient(
-                        listOf(
-                            Color(0xFF26313C),
-                            CinemaGraphite
+                    if (focused) {
+                        Brush.linearGradient(listOf(CinemaFocus, CinemaFocus))
+                    } else {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF26313C),
+                                CinemaGraphite
+                            )
                         )
-                    )
+                    }
                 )
         ) {
             Text(
