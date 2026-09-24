@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -238,24 +241,24 @@ private fun HeroHeader(destination: Destination) {
             .fillMaxWidth()
             .height(250.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color(0xFF1B232B),
-                        Color(0xFF11171D),
-                        Color(0xFF080B0F)
-                    )
-                )
-            )
+            .background(Color(0xFF080B0F))
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.thamer_cinema_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
         Box(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(280.dp)
-                .fillMaxHeight()
+                .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0x332D3A46))
+                        0f to Color(0xE60A0D11),
+                        0.48f to Color(0xA60A0D11),
+                        0.76f to Color(0x330A0D11),
+                        1f to Color(0x110A0D11)
                     )
                 )
         )
