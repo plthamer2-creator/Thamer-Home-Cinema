@@ -132,6 +132,8 @@ private fun ThamerHomeCinemaApp() {
     var myList by remember { mutableStateOf(listOf<MediaCard>()) }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(listOf<MediaCard>()) }
+    var catalogLoading by remember { mutableStateOf(true) }
+    var catalogError by remember { mutableStateOf<String?>(null) }
 
     val continueWatching = remember {
         MediaRow(
@@ -159,11 +161,28 @@ private fun ThamerHomeCinemaApp() {
 
     LaunchedEffect(Unit) {
         val token = BuildConfig.TMDB_READ_TOKEN
-        if (token.isNotBlank()) {
-            val trending = TmdbService.trendingMovies(token).map { it.toMediaCard() }
-            val popular = TmdbService.popularMovies(token).map { it.toMediaCard() }
-            val tv = TmdbService.trendingTv(token).map { it.toMediaCard() }
-            val popularTv = TmdbService.popularTv(token).map { it.toMediaCard() }
+        catalogLoading = true
+        catalogError = null
+
+        if (token.isBlank()) {
+            catalogLoading = false
+            catalogError = "TMDb token is missing. Check local.properties and rebuild the app."
+        } else {
+            val trending = runCatching {
+                TmdbService.trendingMovies(token).map { it.toMediaCard() }
+            }.getOrDefault(emptyList())
+
+            val popular = runCatching {
+                TmdbService.popularMovies(token).map { it.toMediaCard() }
+            }.getOrDefault(emptyList())
+
+            val tv = runCatching {
+                TmdbService.trendingTv(token).map { it.toMediaCard() }
+            }.getOrDefault(emptyList())
+
+            val popularTv = runCatching {
+                TmdbService.popularTv(token).map { it.toMediaCard() }
+            }.getOrDefault(emptyList())
 
             rows = listOf(
                 continueWatching,
@@ -172,6 +191,11 @@ private fun ThamerHomeCinemaApp() {
                 MediaRow("Trending TV Shows", tv),
                 MediaRow("Popular TV Shows", popularTv)
             )
+
+            catalogLoading = false
+            if (trending.isEmpty() && popular.isEmpty() && tv.isEmpty() && popularTv.isEmpty()) {
+                catalogError = "TMDb did not return any catalog data. Check the token/network and try again."
+            }
         }
     }
 
@@ -291,16 +315,30 @@ private fun ThamerHomeCinemaApp() {
                                 else -> emptyList()
                             }
 
-                            LazyColumn(
-                                verticalArrangement = Arrangement.spacedBy(30.dp)
-                            ) {
-                                items(visibleRows) { row ->
-                                    MediaShelf(
-                                        row = row,
-                                        onMediaClick = { selectedMedia = it }
-                                    )
+                            val hasCatalogItems = visibleRows.any { it.items.isNotEmpty() }
+
+                            if (catalogLoading && !hasCatalogItems) {
+                                CatalogStatus(
+                                    title = "Loading TMDb catalog...",
+                                    detail = "Fetching movies and TV metadata."
+                                )
+                            } else if (!hasCatalogItems && catalogError != null) {
+                                CatalogStatus(
+                                    title = "Catalog unavailable",
+                                    detail = catalogError ?: "Unknown error"
+                                )
+                            } else {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(30.dp)
+                                ) {
+                                    items(visibleRows.filter { it.items.isNotEmpty() }) { row ->
+                                        MediaShelf(
+                                            row = row,
+                                            onMediaClick = { selectedMedia = it }
+                                        )
+                                    }
+                                    item { Spacer(Modifier.height(56.dp)) }
                                 }
-                                item { Spacer(Modifier.height(56.dp)) }
                             }
                         }
 
@@ -818,6 +856,31 @@ private fun DetailsButton(
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (focused || emphasized) CinemaBlack else CinemaWhite
+        )
+    }
+}
+
+@Composable
+private fun CatalogStatus(
+    title: String,
+    detail: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp)
+    ) {
+        Text(
+            text = title,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = detail,
+            fontSize = 14.sp,
+            color = CinemaMuted
         )
     }
 }
