@@ -3,6 +3,7 @@ package com.thamer.homecinema
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +76,12 @@ private data class MediaCard(
     val title: String,
     val meta: String,
     val badge: String,
-    val accent: Color
+    val accent: Color,
+    val year: String = "2026",
+    val runtime: String = "2h 08m",
+    val rating: String = "8.4",
+    val genres: String = "Drama • Thriller",
+    val overview: String = "A cinematic story prepared as sample content for the Thamer Home Cinema interface. Real metadata will replace this when the TMDb integration is connected."
 )
 
 private data class MediaRow(
@@ -86,6 +92,7 @@ private data class MediaRow(
 @Composable
 private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
+    var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
 
     val rows = remember {
         listOf(
@@ -121,6 +128,10 @@ private fun ThamerHomeCinemaApp() {
         )
     }
 
+    BackHandler(enabled = selectedMedia != null) {
+        selectedMedia = null
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -132,30 +143,42 @@ private fun ThamerHomeCinemaApp() {
                 )
             )
     ) {
-        Row(Modifier.fillMaxSize()) {
-            NavigationRail(
-                selected = selectedDestination,
-                onSelected = { selectedDestination = it }
+        if (selectedMedia != null) {
+            MovieDetailsScreen(
+                media = selectedMedia!!,
+                onBack = { selectedMedia = null }
             )
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                NavigationRail(
+                    selected = selectedDestination,
+                    onSelected = { selectedDestination = it }
+                )
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(start = 34.dp, end = 44.dp, top = 26.dp)
-            ) {
-                HeroHeader(selectedDestination)
-                Spacer(Modifier.height(22.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 34.dp, end = 44.dp, top = 26.dp)
+                ) {
+                    HeroHeader(selectedDestination)
+                    Spacer(Modifier.height(22.dp))
 
-                if (selectedDestination == Destination.Home) {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(30.dp)
-                    ) {
-                        items(rows) { row -> MediaShelf(row) }
-                        item { Spacer(Modifier.height(56.dp)) }
+                    if (selectedDestination == Destination.Home) {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(30.dp)
+                        ) {
+                            items(rows) { row ->
+                                MediaShelf(
+                                    row = row,
+                                    onMediaClick = { selectedMedia = it }
+                                )
+                            }
+                            item { Spacer(Modifier.height(56.dp)) }
+                        }
+                    } else {
+                        PlaceholderScreen(selectedDestination)
                     }
-                } else {
-                    PlaceholderScreen(selectedDestination)
                 }
             }
         }
@@ -319,7 +342,10 @@ private fun HeroChip(text: String) {
 }
 
 @Composable
-private fun MediaShelf(row: MediaRow) {
+private fun MediaShelf(
+    row: MediaRow,
+    onMediaClick: (MediaCard) -> Unit
+) {
     Column {
         Text(
             text = row.title,
@@ -331,13 +357,21 @@ private fun MediaShelf(row: MediaRow) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(row.items) { item -> PosterCard(item) }
+            items(row.items) { item ->
+                PosterCard(
+                    item = item,
+                    onClick = { onMediaClick(item) }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PosterCard(item: MediaCard) {
+private fun PosterCard(
+    item: MediaCard,
+    onClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.075f else 1f, label = "posterScale")
 
@@ -350,7 +384,7 @@ private fun PosterCard(item: MediaCard) {
             }
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .clickable { }
+            .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -403,6 +437,151 @@ private fun PosterCard(item: MediaCard) {
             overflow = TextOverflow.Ellipsis,
             fontSize = 11.sp,
             color = CinemaMuted
+        )
+    }
+}
+
+@Composable
+private fun MovieDetailsScreen(
+    media: MediaCard,
+    onBack: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.horizontalGradient(
+                    0f to Color(0xFF07090C),
+                    0.58f to Color(0xFF10161D),
+                    1f to media.accent
+                )
+            )
+            .padding(horizontal = 56.dp, vertical = 42.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(270.dp)
+                .height(380.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(media.accent, Color(0xFF101419))
+                    )
+                )
+        ) {
+            Text(
+                text = media.title.take(1),
+                modifier = Modifier.align(Alignment.Center),
+                fontSize = 92.sp,
+                fontWeight = FontWeight.Light,
+                color = Color(0x66FFFFFF)
+            )
+            Text(
+                text = media.badge,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xAA000000))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = CinemaSilver
+            )
+        }
+
+        Spacer(Modifier.width(46.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = media.title,
+                fontSize = 42.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(media.year, fontSize = 14.sp, color = CinemaMuted)
+                Text(media.runtime, fontSize = 14.sp, color = CinemaMuted)
+                Text("★ ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
+                Text(media.badge, fontSize = 14.sp, color = CinemaSilver)
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = media.genres,
+                fontSize = 15.sp,
+                color = CinemaSilver
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Text(
+                text = media.overview,
+                fontSize = 17.sp,
+                lineHeight = 25.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(620.dp)
+            )
+
+            Spacer(Modifier.height(28.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                DetailsButton(
+                    label = "Play",
+                    emphasized = true,
+                    onClick = { }
+                )
+                DetailsButton(
+                    label = "Add to My List",
+                    emphasized = false,
+                    onClick = { }
+                )
+                DetailsButton(
+                    label = "Back",
+                    emphasized = false,
+                    onClick = onBack
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsButton(
+    label: String,
+    emphasized: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                when {
+                    focused -> CinemaWhite
+                    emphasized -> Color(0xFFD7DCE2)
+                    else -> Color(0xFF222A32)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused || emphasized) CinemaBlack else CinemaWhite
         )
     }
 }
