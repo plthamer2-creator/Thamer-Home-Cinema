@@ -40,15 +40,24 @@ object TmdbService {
     suspend fun popularTv(token: String): List<TmdbMedia> =
         fetchList("/tv/popular", token, "tv")
 
+    suspend fun searchMulti(token: String, query: String): List<TmdbMedia> =
+        fetchList(
+            path = "/search/multi",
+            token = token,
+            fallbackType = "movie",
+            extraQuery = "&query=" + java.net.URLEncoder.encode(query, "UTF-8")
+        )
+
     private suspend fun fetchList(
         path: String,
         token: String,
-        fallbackType: String
+        fallbackType: String,
+        extraQuery: String = ""
     ): List<TmdbMedia> = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext emptyList()
 
         val request = Request.Builder()
-            .url("$BASE_URL$path?language=en-US&page=1")
+            .url("$BASE_URL$path?language=en-US&page=1$extraQuery")
             .header("Authorization", "Bearer $token")
             .header("accept", "application/json")
             .build()
@@ -65,6 +74,7 @@ object TmdbService {
                 for (i in 0 until minOf(results.length(), 12)) {
                     val item = results.optJSONObject(i) ?: continue
                     val type = item.optString("media_type").ifBlank { fallbackType }
+                    if (type != "movie" && type != "tv") continue
                     val title = when (type) {
                         "tv" -> item.optString("name")
                         else -> item.optString("title")
