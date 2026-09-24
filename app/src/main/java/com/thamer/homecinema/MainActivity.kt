@@ -145,7 +145,8 @@ private fun ThamerHomeCinemaApp() {
                 continueWatching,
                 MediaRow("Trending Movies", emptyList()),
                 MediaRow("Popular Movies", emptyList()),
-                MediaRow("TV Shows", emptyList())
+                MediaRow("Trending TV Shows", emptyList()),
+                MediaRow("Popular TV Shows", emptyList())
             )
         )
     }
@@ -156,12 +157,14 @@ private fun ThamerHomeCinemaApp() {
             val trending = TmdbService.trendingMovies(token).map { it.toMediaCard() }
             val popular = TmdbService.popularMovies(token).map { it.toMediaCard() }
             val tv = TmdbService.trendingTv(token).map { it.toMediaCard() }
+            val popularTv = TmdbService.popularTv(token).map { it.toMediaCard() }
 
             rows = listOf(
                 continueWatching,
                 MediaRow("Trending Movies", trending),
                 MediaRow("Popular Movies", popular),
-                MediaRow("TV Shows", tv)
+                MediaRow("Trending TV Shows", tv),
+                MediaRow("Popular TV Shows", popularTv)
             )
         }
     }
@@ -239,11 +242,22 @@ private fun ThamerHomeCinemaApp() {
                     HeroHeader(selectedDestination)
                     Spacer(Modifier.height(22.dp))
 
-                    if (selectedDestination == Destination.Home) {
+                    val visibleRows = when (selectedDestination) {
+                        Destination.Home -> rows
+                        Destination.Movies -> rows.filter {
+                            it.title == "Trending Movies" || it.title == "Popular Movies"
+                        }
+                        Destination.TvShows -> rows.filter {
+                            it.title == "Trending TV Shows" || it.title == "Popular TV Shows"
+                        }
+                        else -> emptyList()
+                    }
+
+                    if (visibleRows.isNotEmpty()) {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(30.dp)
                         ) {
-                            items(rows) { row ->
+                            items(visibleRows) { row ->
                                 MediaShelf(
                                     row = row,
                                     onMediaClick = { selectedMedia = it }
@@ -400,7 +414,14 @@ private fun HeroHeader(destination: Destination) {
                 text = if (destination == Destination.Home)
                     "Premium picture. Powerful sound. Simple control."
                 else
-                    "Ready for metadata, account and provider integrations.",
+                    when (destination) {
+                        Destination.Movies -> "Trending and popular movies from TMDb."
+                        Destination.TvShows -> "Trending and popular TV shows from TMDb."
+                        Destination.MyList -> "Your saved titles will appear here."
+                        Destination.Search -> "Search movies and TV shows."
+                        Destination.Settings -> "Playback, account and provider settings."
+                        else -> ""
+                    },
                 fontSize = 14.sp,
                 color = CinemaMuted
             )
@@ -556,18 +577,38 @@ private fun MovieDetailsScreen(
     media: MediaCard,
     onBack: () -> Unit
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    0f to Color(0xFF07090C),
-                    0.58f to Color(0xFF10161D),
-                    1f to media.accent
-                )
-            )
-            .padding(horizontal = 56.dp, vertical = 42.dp)
+            .background(Color(0xFF07090C))
     ) {
+        if (media.backdropUrl != null) {
+            AsyncImage(
+                model = media.backdropUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color(0xFA07090C),
+                        0.48f to Color(0xE607090C),
+                        0.74f to Color(0x9907090C),
+                        1f to Color(0x6607090C)
+                    )
+                )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 56.dp, vertical = 42.dp)
+        ) {
         Box(
             modifier = Modifier
                 .width(270.dp)
@@ -627,7 +668,9 @@ private fun MovieDetailsScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(media.year, fontSize = 14.sp, color = CinemaMuted)
-                Text(media.runtime, fontSize = 14.sp, color = CinemaMuted)
+                if (media.tmdbId == null) {
+                    Text(media.runtime, fontSize = 14.sp, color = CinemaMuted)
+                }
                 Text("★ ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
                 Text(media.badge, fontSize = 14.sp, color = CinemaSilver)
             }
@@ -670,6 +713,7 @@ private fun MovieDetailsScreen(
                 )
             }
         }
+    }
     }
 }
 
