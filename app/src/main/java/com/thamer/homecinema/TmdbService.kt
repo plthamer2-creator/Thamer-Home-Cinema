@@ -37,6 +37,9 @@ object TmdbService {
     suspend fun popularMovies(token: String): List<TmdbMedia> =
         fetchList("/movie/popular", token, "movie")
 
+    suspend fun popularTv(token: String): List<TmdbMedia> =
+        fetchList("/tv/popular", token, "tv")
+
     private suspend fun fetchList(
         path: String,
         token: String,
