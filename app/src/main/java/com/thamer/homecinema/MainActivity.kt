@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,7 @@ import com.thamer.homecinema.ui.theme.CinemaSilver
 import com.thamer.homecinema.ui.theme.CinemaWhite
 import com.thamer.homecinema.ui.theme.ThamerHomeCinemaTheme
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalTvMaterial3Api::class)
@@ -126,6 +129,9 @@ private fun TmdbMedia.toMediaCard(): MediaCard {
 private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
+    var myList by remember { mutableStateOf(listOf<MediaCard>()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf(listOf<MediaCard>()) }
 
     val continueWatching = remember {
         MediaRow(
@@ -166,6 +172,18 @@ private fun ThamerHomeCinemaApp() {
                 MediaRow("Trending TV Shows", tv),
                 MediaRow("Popular TV Shows", popularTv)
             )
+        }
+    }
+
+    LaunchedEffect(searchQuery) {
+        val query = searchQuery.trim()
+        if (query.length < 2) {
+            searchResults = emptyList()
+        } else {
+            delay(350)
+            searchResults = TmdbService
+                .searchMulti(BuildConfig.TMDB_READ_TOKEN, query)
+                .map { it.toMediaCard() }
         }
     }
 
@@ -222,8 +240,24 @@ private fun ThamerHomeCinemaApp() {
             )
     ) {
         if (selectedMedia != null) {
+            val currentMedia = selectedMedia!!
+            val isInMyList = myList.any {
+                (it.tmdbId != null && it.tmdbId == currentMedia.tmdbId && it.mediaType == currentMedia.mediaType) ||
+                    (it.tmdbId == null && currentMedia.tmdbId == null && it.title == currentMedia.title)
+            }
             MovieDetailsScreen(
-                media = selectedMedia!!,
+                media = currentMedia,
+                isInMyList = isInMyList,
+                onToggleMyList = {
+                    myList = if (isInMyList) {
+                        myList.filterNot {
+                            (it.tmdbId != null && it.tmdbId == currentMedia.tmdbId && it.mediaType == currentMedia.mediaType) ||
+                                (it.tmdbId == null && currentMedia.tmdbId == null && it.title == currentMedia.title)
+                        }
+                    } else {
+                        myList + currentMedia
+                    }
+                },
                 onBack = { selectedMedia = null }
             )
         } else {
@@ -242,31 +276,55 @@ private fun ThamerHomeCinemaApp() {
                     HeroHeader(selectedDestination)
                     Spacer(Modifier.height(22.dp))
 
-                    val visibleRows = when (selectedDestination) {
-                        Destination.Home -> rows
-                        Destination.Movies -> rows.filter {
-                            it.title == "Trending Movies" || it.title == "Popular Movies"
-                        }
-                        Destination.TvShows -> rows.filter {
-                            it.title == "Trending TV Shows" || it.title == "Popular TV Shows"
-                        }
-                        else -> emptyList()
-                    }
+                    when (selectedDestination) {
+                        Destination.Home,
+                        Destination.Movies,
+                        Destination.TvShows -> {
+                            val visibleRows = when (selectedDestination) {
+                                Destination.Home -> rows
+                                Destination.Movies -> rows.filter {
+                                    it.title == "Trending Movies" || it.title == "Popular Movies"
+                                }
+                                Destination.TvShows -> rows.filter {
+                                    it.title == "Trending TV Shows" || it.title == "Popular TV Shows"
+                                }
+                                else -> emptyList()
+                            }
 
-                    if (visibleRows.isNotEmpty()) {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(30.dp)
-                        ) {
-                            items(visibleRows) { row ->
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(30.dp)
+                            ) {
+                                items(visibleRows) { row ->
+                                    MediaShelf(
+                                        row = row,
+                                        onMediaClick = { selectedMedia = it }
+                                    )
+                                }
+                                item { Spacer(Modifier.height(56.dp)) }
+                            }
+                        }
+
+                        Destination.MyList -> {
+                            if (myList.isEmpty()) {
+                                EmptyMyListScreen()
+                            } else {
                                 MediaShelf(
-                                    row = row,
+                                    row = MediaRow("My List", myList),
                                     onMediaClick = { selectedMedia = it }
                                 )
                             }
-                            item { Spacer(Modifier.height(56.dp)) }
                         }
-                    } else {
-                        PlaceholderScreen(selectedDestination)
+
+                        Destination.Search -> {
+                            SearchScreen(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                results = searchResults,
+                                onMediaClick = { selectedMedia = it }
+                            )
+                        }
+
+                        Destination.Settings -> PlaceholderScreen(selectedDestination)
                     }
                 }
             }
@@ -575,6 +633,8 @@ private fun PosterCard(
 @Composable
 private fun MovieDetailsScreen(
     media: MediaCard,
+    isInMyList: Boolean,
+    onToggleMyList: () -> Unit,
     onBack: () -> Unit
 ) {
     Box(
@@ -702,9 +762,9 @@ private fun MovieDetailsScreen(
                     onClick = { }
                 )
                 DetailsButton(
-                    label = "Add to My List",
+                    label = if (isInMyList) "Remove from My List" else "Add to My List",
                     emphasized = false,
-                    onClick = { }
+                    onClick = onToggleMyList
                 )
                 DetailsButton(
                     label = "Back",
@@ -758,6 +818,102 @@ private fun DetailsButton(
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (focused || emphasized) CinemaBlack else CinemaWhite
+        )
+    }
+}
+
+@Composable
+private fun SearchScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    results: List<MediaCard>,
+    onMediaClick: (MediaCard) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 6.dp)
+    ) {
+        Text(
+            text = "Search",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF171D24))
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = CinemaWhite,
+                    fontSize = 18.sp
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search movies and TV shows...",
+                            fontSize = 18.sp,
+                            color = CinemaMuted
+                        )
+                    }
+                    inner()
+                }
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        if (query.trim().length < 2) {
+            Text(
+                text = "Type at least 2 characters.",
+                fontSize = 14.sp,
+                color = CinemaMuted
+            )
+        } else if (results.isEmpty()) {
+            Text(
+                text = "No results yet.",
+                fontSize = 14.sp,
+                color = CinemaMuted
+            )
+        } else {
+            MediaShelf(
+                row = MediaRow("Results", results),
+                onMediaClick = onMediaClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyMyListScreen() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 10.dp)
+    ) {
+        Text(
+            text = "My List",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Open any movie or TV show and choose Add to My List.",
+            fontSize = 15.sp,
+            color = CinemaMuted
         )
     }
 }
