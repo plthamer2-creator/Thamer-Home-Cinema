@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +50,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
 import com.thamer.homecinema.ui.theme.CinemaBlack
 import com.thamer.homecinema.ui.theme.CinemaFocus
 import com.thamer.homecinema.ui.theme.CinemaMuted
 import com.thamer.homecinema.ui.theme.CinemaSilver
 import com.thamer.homecinema.ui.theme.CinemaWhite
 import com.thamer.homecinema.ui.theme.ThamerHomeCinemaTheme
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalTvMaterial3Api::class)
@@ -86,7 +89,11 @@ private data class MediaCard(
     val runtime: String = "2h 08m",
     val rating: String = "8.4",
     val genres: String = "Drama • Thriller",
-    val overview: String = "A cinematic story prepared as sample content for the Thamer Home Cinema interface. Real metadata will replace this when the TMDb integration is connected."
+    val overview: String = "A cinematic story prepared as sample content for the Thamer Home Cinema interface.",
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val tmdbId: Int? = null,
+    val mediaType: String = "movie"
 )
 
 private data class MediaRow(
@@ -94,12 +101,75 @@ private data class MediaRow(
     val items: List<MediaCard>
 )
 
+private fun TmdbMedia.toMediaCard(): MediaCard {
+    val year = releaseDate.take(4).ifBlank { "—" }
+    val score = String.format(Locale.US, "%.1f", rating)
+    val colorSeed = (id * 37) and 0xFFFFFF
+    val accent = Color(0xFF000000 or (colorSeed.toLong() and 0x00FFFFFF))
+    return MediaCard(
+        title = title,
+        meta = "$year • TMDb $score",
+        badge = "TMDb $score",
+        accent = accent,
+        year = year,
+        rating = score,
+        genres = if (mediaType == "tv") "TV Series" else "Movie",
+        overview = overview.ifBlank { "No overview is currently available." },
+        posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
+        tmdbId = id,
+        mediaType = mediaType
+    )
+}
+
 @Composable
 private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
 
-    val rows = remember {
+    val continueWatching = remember {
+        MediaRow(
+            "Continue Watching",
+            listOf(
+                MediaCard("The Last Horizon", "47 min left", "4K", Color(0xFF24313A)),
+                MediaCard("Black Signal", "S1 • E6", "HDR", Color(0xFF2B2835)),
+                MediaCard("Northline", "1h 18 min left", "ATMOS", Color(0xFF1E3030)),
+                MediaCard("The Archive", "32 min left", "DV", Color(0xFF30282A))
+            )
+        )
+    }
+
+    var rows by remember {
+        mutableStateOf(
+            listOf(
+                continueWatching,
+                MediaRow("Trending Movies", emptyList()),
+                MediaRow("Popular Movies", emptyList()),
+                MediaRow("TV Shows", emptyList())
+            )
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        val token = BuildConfig.TMDB_READ_TOKEN
+        if (token.isNotBlank()) {
+            val trending = TmdbService.trendingMovies(token).map { it.toMediaCard() }
+            val popular = TmdbService.popularMovies(token).map { it.toMediaCard() }
+            val tv = TmdbService.trendingTv(token).map { it.toMediaCard() }
+
+            rows = listOf(
+                continueWatching,
+                MediaRow("Trending Movies", trending),
+                MediaRow("Popular Movies", popular),
+                MediaRow("TV Shows", tv)
+            )
+        }
+    }
+
+    /*
+        Legacy sample rows kept below only as reference during early prototyping.
+    */
+    val sampleRows = remember {
         listOf(
             MediaRow(
                 "Continue Watching",
@@ -431,13 +501,22 @@ private fun PosterCard(
                     )
                 )
         ) {
-            Text(
-                text = item.title.take(1),
-                modifier = Modifier.align(Alignment.Center),
-                fontSize = 54.sp,
-                fontWeight = FontWeight.Light,
-                color = if (focused) CinemaBlack else Color(0x66FFFFFF)
-            )
+            if (item.posterUrl != null) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    text = item.title.take(1),
+                    modifier = Modifier.align(Alignment.Center),
+                    fontSize = 54.sp,
+                    fontWeight = FontWeight.Light,
+                    color = if (focused) CinemaBlack else Color(0x66FFFFFF)
+                )
+            }
             Text(
                 text = item.badge,
                 modifier = Modifier
@@ -500,13 +579,22 @@ private fun MovieDetailsScreen(
                     )
                 )
         ) {
-            Text(
-                text = media.title.take(1),
-                modifier = Modifier.align(Alignment.Center),
-                fontSize = 92.sp,
-                fontWeight = FontWeight.Light,
-                color = Color(0x66FFFFFF)
-            )
+            if (media.posterUrl != null) {
+                AsyncImage(
+                    model = media.posterUrl,
+                    contentDescription = media.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    text = media.title.take(1),
+                    modifier = Modifier.align(Alignment.Center),
+                    fontSize = 92.sp,
+                    fontWeight = FontWeight.Light,
+                    color = Color(0x66FFFFFF)
+                )
+            }
             Text(
                 text = media.badge,
                 modifier = Modifier
