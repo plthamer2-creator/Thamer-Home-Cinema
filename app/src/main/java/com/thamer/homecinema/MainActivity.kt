@@ -169,7 +169,7 @@ private fun NavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .width(160.dp)
+            .width(150.dp)
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(
@@ -215,8 +215,8 @@ private fun RailItem(
             .clip(RoundedCornerShape(9.dp))
             .background(
                 when {
-                    focused -> Color(0xFFCFD6DD)
-                    selected -> Color(0xFF1B232B)
+                    focused -> Color(0xFFE3E7EA)
+                    selected -> Color(0xFF151B21)
                     else -> Color.Transparent
                 }
             )
@@ -247,6 +247,7 @@ private fun HeroHeader(destination: Destination) {
             painter = painterResource(id = R.drawable.thamer_cinema_bg),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alignment = Alignment.CenterEnd,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -255,10 +256,11 @@ private fun HeroHeader(destination: Destination) {
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to Color(0xE60A0D11),
-                        0.48f to Color(0xA60A0D11),
-                        0.76f to Color(0x330A0D11),
-                        1f to Color(0x110A0D11)
+                        0f to Color(0xF20A0D11),
+                        0.42f to Color(0xD90A0D11),
+                        0.62f to Color(0x7A0A0D11),
+                        0.82f to Color(0x220A0D11),
+                        1f to Color(0x080A0D11)
                     )
                 )
         )
@@ -266,7 +268,8 @@ private fun HeroHeader(destination: Destination) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 34.dp, end = 34.dp, bottom = 28.dp)
+                .width(430.dp)
+                .padding(start = 34.dp, bottom = 28.dp)
         ) {
             Text(
                 text = if (destination == Destination.Home) "THAMER HOME CINEMA" else destination.label.uppercase(),
@@ -277,7 +280,7 @@ private fun HeroHeader(destination: Destination) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (destination == Destination.Home) "Your cinema. Your way." else destination.label,
-                fontSize = 38.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CinemaWhite
             )
@@ -287,7 +290,7 @@ private fun HeroHeader(destination: Destination) {
                     "Premium picture. Powerful sound. Simple control."
                 else
                     "Ready for metadata, account and provider integrations.",
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 color = CinemaMuted
             )
             if (destination == Destination.Home) {
@@ -326,7 +329,7 @@ private fun MediaShelf(row: MediaRow) {
         )
         Spacer(Modifier.height(12.dp))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(row.items) { item -> PosterCard(item) }
         }
