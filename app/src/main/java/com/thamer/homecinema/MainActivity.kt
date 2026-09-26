@@ -693,6 +693,7 @@ private fun MovieDetailsScreen(
     val context = LocalContext.current
     var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
+    var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
 
     LaunchedEffect(media.tmdbId, media.mediaType) {
         val id = media.tmdbId
@@ -706,6 +707,15 @@ private fun MovieDetailsScreen(
             null
         }
         trailerLoading = false
+    }
+
+    LaunchedEffect(media.title, media.year, media.mediaType) {
+        omdbRatings = OmdbService.ratings(
+            apiKey = BuildConfig.OMDB_API_KEY,
+            title = media.title,
+            year = media.year,
+            mediaType = media.mediaType
+        )
     }
 
     Box(
@@ -799,20 +809,34 @@ private fun MovieDetailsScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(media.year, fontSize = 14.sp, color = CinemaMuted)
-                if (media.tmdbId == null) {
-                    Text(media.runtime, fontSize = 14.sp, color = CinemaMuted)
+                omdbRatings?.runtime?.let {
+                    Text(it, fontSize = 14.sp, color = CinemaMuted)
                 }
-                Text("★ ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
-                Text(media.badge, fontSize = 14.sp, color = CinemaSilver)
+                Text("TMDb ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
+                omdbRatings?.imdbRating?.let {
+                    Text("IMDb $it", fontSize = 14.sp, color = CinemaSilver)
+                }
+                omdbRatings?.rottenTomatoes?.let {
+                    Text("Rotten Tomatoes $it", fontSize = 14.sp, color = CinemaSilver)
+                }
             }
 
             Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = media.genres,
-                fontSize = 15.sp,
-                color = CinemaSilver
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = media.genres,
+                    fontSize = 15.sp,
+                    color = CinemaSilver
+                )
+                omdbRatings?.rated?.let {
+                    Text(
+                        text = it,
+                        fontSize = 15.sp,
+                        color = CinemaMuted
+                    )
+                }
+            }
 
             Spacer(Modifier.height(22.dp))
 
