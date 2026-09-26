@@ -709,13 +709,28 @@ private fun MovieDetailsScreen(
         trailerLoading = false
     }
 
-    LaunchedEffect(media.title, media.year, media.mediaType) {
-        omdbRatings = OmdbService.ratings(
-            apiKey = BuildConfig.OMDB_API_KEY,
-            title = media.title,
-            year = media.year,
-            mediaType = media.mediaType
-        )
+    LaunchedEffect(media.tmdbId, media.title, media.year, media.mediaType) {
+        val imdbId = media.tmdbId?.let { id ->
+            TmdbService.imdbId(
+                token = BuildConfig.TMDB_READ_TOKEN,
+                mediaType = media.mediaType,
+                id = id
+            )
+        }
+
+        omdbRatings = if (!imdbId.isNullOrBlank()) {
+            OmdbService.ratingsByImdbId(
+                apiKey = BuildConfig.OMDB_API_KEY,
+                imdbId = imdbId
+            )
+        } else {
+            OmdbService.ratings(
+                apiKey = BuildConfig.OMDB_API_KEY,
+                title = media.title,
+                year = media.year,
+                mediaType = media.mediaType
+            )
+        }
     }
 
     Box(
