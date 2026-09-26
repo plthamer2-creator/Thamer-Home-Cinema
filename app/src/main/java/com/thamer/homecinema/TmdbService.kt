@@ -56,6 +56,54 @@ object TmdbService {
             extraQuery = "&query=" + java.net.URLEncoder.encode(query, "UTF-8")
         )
 
+    suspend fun trailerUrl(
+        token: String,
+        mediaType: String,
+        id: Int
+    ): String? = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        if (normalizedToken.isBlank()) return@withContext null
+
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "?api_key=$normalizedToken" else ""
+
+        val requestBuilder = Request.Builder()
+            .url("$BASE_URL/$mediaType/$id/videos$authQuery")
+            .header("accept", "application/json")
+
+        if (!isV3ApiKey) {
+            requestBuilder.header("Authorization", "Bearer $normalizedToken")
+        }
+
+        return@withContext try {
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string().orEmpty()
+                val results = JSONObject(body).optJSONArray("results") ?: return@use null
+
+                var fallbackKey: String? = null
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val site = item.optString("site")
+                    val type = item.optString("type")
+                    val key = item.optString("key")
+                    val official = item.optBoolean("official", false)
+
+                    if (site.equals("YouTube", ignoreCase = true) && key.isNotBlank()) {
+                        if (fallbackKey == null) fallbackKey = key
+                        if (type.equals("Trailer", ignoreCase = true) && official) {
+                            return@use "https://www.youtube.com/watch?v=$key"
+                        }
+                    }
+                }
+
+                fallbackKey?.let { "https://www.youtube.com/watch?v=$it" }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun diagnose(token: String): TmdbDiagnostic = withContext(Dispatchers.IO) {
         val normalizedToken = normalizeToken(token)
         val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
