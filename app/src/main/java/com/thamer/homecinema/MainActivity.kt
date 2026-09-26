@@ -194,7 +194,18 @@ private fun ThamerHomeCinemaApp() {
 
             catalogLoading = false
             if (trending.isEmpty() && popular.isEmpty() && tv.isEmpty() && popularTv.isEmpty()) {
-                catalogError = "TMDb did not return any catalog data. Check the token/network and try again."
+                val diagnostic = TmdbService.diagnose(token)
+                catalogError = buildString {
+                    append("TMDb connection failed")
+                    diagnostic.statusCode?.let { append(" — HTTP ").append(it) }
+                    append(". ")
+                    append(diagnostic.message)
+                    append(" [")
+                    append(diagnostic.authMode)
+                    append(", credential length ")
+                    append(diagnostic.tokenLength)
+                    append("]")
+                }
             }
         }
     }
