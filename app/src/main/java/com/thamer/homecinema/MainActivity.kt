@@ -1,5 +1,8 @@
 package com.thamer.homecinema
 
+import android.content.Intent
+import android.net.Uri
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -442,6 +446,7 @@ private fun RailItem(
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
                 if (
+                    enabled &&
                     event.type == KeyEventType.KeyUp &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
@@ -686,6 +691,24 @@ private fun MovieDetailsScreen(
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
+    var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
+
+    LaunchedEffect(media.tmdbId, media.mediaType) {
+        val id = media.tmdbId
+        trailerUrl = if (id != null) {
+            TmdbService.trailerUrl(
+                token = BuildConfig.TMDB_READ_TOKEN,
+                mediaType = media.mediaType,
+                id = id
+            )
+        } else {
+            null
+        }
+        trailerLoading = false
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -811,6 +834,20 @@ private fun MovieDetailsScreen(
                     onClick = { }
                 )
                 DetailsButton(
+                    label = if (trailerLoading) "Trailer..." else "Trailer",
+                    emphasized = false,
+                    enabled = trailerUrl != null && !trailerLoading,
+                    onClick = {
+                        trailerUrl?.let { url ->
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                )
+                            }
+                        }
+                    }
+                )
+                DetailsButton(
                     label = if (isInMyList) "Remove from My List" else "Add to My List",
                     emphasized = false,
                     onClick = onToggleMyList
@@ -830,6 +867,7 @@ private fun MovieDetailsScreen(
 private fun DetailsButton(
     label: String,
     emphasized: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -839,12 +877,13 @@ private fun DetailsButton(
             .clip(RoundedCornerShape(9.dp))
             .background(
                 when {
+                    !enabled -> Color(0xFF171C22)
                     focused -> CinemaWhite
                     emphasized -> Color(0xFFD7DCE2)
                     else -> Color(0xFF222A32)
                 }
             )
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = enabled && it.isFocused }
             .onKeyEvent { event ->
                 if (
                     event.type == KeyEventType.KeyUp &&
@@ -858,15 +897,19 @@ private fun DetailsButton(
                     false
                 }
             }
-            .focusable()
-            .clickable(onClick = onClick)
+            .focusable(enabled)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         Text(
             text = label,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (focused || emphasized) CinemaBlack else CinemaWhite
+            color = when {
+                !enabled -> Color(0xFF68717A)
+                focused || emphasized -> CinemaBlack
+                else -> CinemaWhite
+            }
         )
     }
 }
