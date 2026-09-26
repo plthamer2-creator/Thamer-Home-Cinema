@@ -446,7 +446,6 @@ private fun RailItem(
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
                 if (
-                    enabled &&
                     event.type == KeyEventType.KeyUp &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
