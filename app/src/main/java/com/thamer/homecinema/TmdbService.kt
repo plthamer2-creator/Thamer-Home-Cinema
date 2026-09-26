@@ -54,13 +54,26 @@ object TmdbService {
         fallbackType: String,
         extraQuery: String = ""
     ): List<TmdbMedia> = withContext(Dispatchers.IO) {
-        if (token.isBlank()) return@withContext emptyList()
+        val normalizedToken = token
+            .trim()
+            .trim('"')
+            .removePrefix("Bearer ")
+            .trim()
 
-        val request = Request.Builder()
-            .url("$BASE_URL$path?language=en-US&page=1$extraQuery")
-            .header("Authorization", "Bearer $token")
+        if (normalizedToken.isBlank()) return@withContext emptyList()
+
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "&api_key=$normalizedToken" else ""
+
+        val requestBuilder = Request.Builder()
+            .url("$BASE_URL$path?language=en-US&page=1$extraQuery$authQuery")
             .header("accept", "application/json")
-            .build()
+
+        if (!isV3ApiKey) {
+            requestBuilder.header("Authorization", "Bearer $normalizedToken")
+        }
+
+        val request = requestBuilder.build()
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@withContext emptyList()
