@@ -8,6 +8,13 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
+data class OmdbDiagnostic(
+    val ok: Boolean,
+    val statusCode: Int?,
+    val keyLength: Int,
+    val message: String
+)
+
 data class OmdbRatings(
     val imdbRating: String?,
     val rottenTomatoes: String?,
@@ -20,6 +27,49 @@ data class OmdbRatings(
 
 object OmdbService {
     private const val BASE_URL = "https://www.omdbapi.com/"
+
+    suspend fun diagnose(apiKey: String): OmdbDiagnostic = withContext(Dispatchers.IO) {
+        val key = apiKey.trim().trim('"')
+        if (key.isBlank()) {
+            return@withContext OmdbDiagnostic(
+                ok = false,
+                statusCode = null,
+                keyLength = 0,
+                message = "OMDb API key is missing from BuildConfig."
+            )
+        }
+
+        val request = Request.Builder()
+            .url("$BASE_URL?apikey=$key&i=tt0111161")
+            .header("accept", "application/json")
+            .build()
+
+        return@withContext try {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                val apiOk = json?.optString("Response")?.equals("True", ignoreCase = true) == true
+                val message = when {
+                    apiOk -> "OMDb connection is valid."
+                    json != null -> json.optString("Error").ifBlank { "OMDb returned no usable data." }
+                    else -> response.message.ifBlank { "OMDb request failed." }
+                }
+                OmdbDiagnostic(
+                    ok = response.isSuccessful && apiOk,
+                    statusCode = response.code,
+                    keyLength = key.length,
+                    message = message.take(180)
+                )
+            }
+        } catch (e: Exception) {
+            OmdbDiagnostic(
+                ok = false,
+                statusCode = null,
+                keyLength = key.length,
+                message = (e.javaClass.simpleName + ": " + (e.message ?: "network error")).take(180)
+            )
+        }
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
