@@ -7,6 +7,14 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+data class TmdbDiagnostic(
+    val ok: Boolean,
+    val statusCode: Int?,
+    val authMode: String,
+    val tokenLength: Int,
+    val message: String
+)
+
 data class TmdbMedia(
     val id: Int,
     val mediaType: String,
@@ -48,17 +56,77 @@ object TmdbService {
             extraQuery = "&query=" + java.net.URLEncoder.encode(query, "UTF-8")
         )
 
+    suspend fun diagnose(token: String): TmdbDiagnostic = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authMode = if (isV3ApiKey) "v3 API key" else "v4 Read Access Token"
+
+        if (normalizedToken.isBlank()) {
+            return@withContext TmdbDiagnostic(
+                ok = false,
+                statusCode = null,
+                authMode = "missing",
+                tokenLength = 0,
+                message = "TMDb credential is blank in BuildConfig."
+            )
+        }
+
+        val url = if (isV3ApiKey) {
+            "$BASE_URL/configuration?api_key=$normalizedToken"
+        } else {
+            "$BASE_URL/configuration"
+        }
+
+        val builder = Request.Builder()
+            .url(url)
+            .header("accept", "application/json")
+
+        if (!isV3ApiKey) {
+            builder.header("Authorization", "Bearer $normalizedToken")
+        }
+
+        return@withContext try {
+            client.newCall(builder.build()).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                val apiMessage = runCatching {
+                    JSONObject(raw).optString("status_message")
+                }.getOrDefault("").ifBlank {
+                    if (response.isSuccessful) "TMDb connection is valid." else response.message
+                }
+
+                TmdbDiagnostic(
+                    ok = response.isSuccessful,
+                    statusCode = response.code,
+                    authMode = authMode,
+                    tokenLength = normalizedToken.length,
+                    message = apiMessage.take(180)
+                )
+            }
+        } catch (e: Exception) {
+            TmdbDiagnostic(
+                ok = false,
+                statusCode = null,
+                authMode = authMode,
+                tokenLength = normalizedToken.length,
+                message = (e.javaClass.simpleName + ": " + (e.message ?: "network error")).take(180)
+            )
+        }
+    }
+
+    private fun normalizeToken(token: String): String =
+        token
+            .trim()
+            .trim('"')
+            .removePrefix("Bearer ")
+            .trim()
+
     private suspend fun fetchList(
         path: String,
         token: String,
         fallbackType: String,
         extraQuery: String = ""
     ): List<TmdbMedia> = withContext(Dispatchers.IO) {
-        val normalizedToken = token
-            .trim()
-            .trim('"')
-            .removePrefix("Bearer ")
-            .trim()
+        val normalizedToken = normalizeToken(token)
 
         if (normalizedToken.isBlank()) return@withContext emptyList()
 
