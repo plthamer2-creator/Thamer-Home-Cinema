@@ -56,6 +56,38 @@ object TmdbService {
             extraQuery = "&query=" + java.net.URLEncoder.encode(query, "UTF-8")
         )
 
+    suspend fun imdbId(
+        token: String,
+        mediaType: String,
+        id: Int
+    ): String? = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        if (normalizedToken.isBlank()) return@withContext null
+
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "?api_key=$normalizedToken" else ""
+
+        val requestBuilder = Request.Builder()
+            .url("$BASE_URL/$mediaType/$id/external_ids$authQuery")
+            .header("accept", "application/json")
+
+        if (!isV3ApiKey) {
+            requestBuilder.header("Authorization", "Bearer $normalizedToken")
+        }
+
+        return@withContext try {
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string().orEmpty()
+                JSONObject(body)
+                    .optString("imdb_id")
+                    .takeIf { it.isNotBlank() && it != "null" }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun trailerUrl(
         token: String,
         mediaType: String,
