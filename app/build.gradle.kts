@@ -5,6 +5,7 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val tmdbReadToken = localProperties.getProperty("TMDB_READ_TOKEN", "")
+val omdbApiKey = localProperties.getProperty("OMDB_API_KEY", "")
 
 plugins {
     alias(libs.plugins.android.application)
@@ -24,6 +25,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "TMDB_READ_TOKEN", "\"" + tmdbReadToken + "\"")
+        buildConfigField("String", "OMDB_API_KEY", "\"" + omdbApiKey + "\"")
     }
 
     buildTypes {
