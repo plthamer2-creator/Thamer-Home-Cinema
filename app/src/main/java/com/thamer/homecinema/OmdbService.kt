@@ -26,6 +26,17 @@ object OmdbService {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
+    suspend fun ratingsByImdbId(
+        apiKey: String,
+        imdbId: String
+    ): OmdbRatings? = withContext(Dispatchers.IO) {
+        val key = apiKey.trim().trim('"')
+        if (key.isBlank() || imdbId.isBlank()) return@withContext null
+
+        val url = "$BASE_URL?apikey=$key&i=$imdbId&plot=short"
+        return@withContext fetchRatings(url)
+    }
+
     suspend fun ratings(
         apiKey: String,
         title: String,
@@ -40,12 +51,16 @@ object OmdbService {
         val yearQuery = year.takeIf { it.matches(Regex("\\d{4}")) }?.let { "&y=$it" } ?: ""
         val url = "$BASE_URL?apikey=$key&t=$encodedTitle&type=$omdbType$yearQuery&plot=short"
 
+        return@withContext fetchRatings(url)
+    }
+
+    private fun fetchRatings(url: String): OmdbRatings? {
         val request = Request.Builder()
             .url(url)
             .header("accept", "application/json")
             .build()
 
-        return@withContext try {
+        return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val body = response.body?.string().orEmpty()
