@@ -499,6 +499,7 @@ fun Media3PlayerScreen(
 ) {
     val context = LocalContext.current
     var playbackEnded by remember(mediaUrl) { mutableStateOf(false) }
+    var nearEndPrompt by remember(mediaUrl) { mutableStateOf(false) }
     var countdown by remember(mediaUrl) { mutableIntStateOf(8) }
     var autoNextCancelled by remember(mediaUrl) { mutableStateOf(false) }
 
@@ -557,17 +558,30 @@ fun Media3PlayerScreen(
 
     LaunchedEffect(player) {
         while (true) {
-            delay(5000)
+            delay(3000)
             val duration = player.duration
             if (duration > 0L) {
-                onProgress(player.currentPosition.coerceAtLeast(0L), duration)
+                val position = player.currentPosition.coerceAtLeast(0L)
+                onProgress(position, duration)
+
+                val remaining = duration - position
+                val watchedRatio = position.toDouble() / duration.toDouble()
+
+                if (
+                    onNextEpisode != null &&
+                    !autoNextCancelled &&
+                    watchedRatio >= 0.80 &&
+                    remaining in 1..90_000
+                ) {
+                    nearEndPrompt = true
+                }
             }
         }
     }
 
-    LaunchedEffect(playbackEnded, autoNextCancelled, onNextEpisode) {
-        if (playbackEnded && !autoNextCancelled && onNextEpisode != null) {
-            countdown = 8
+    LaunchedEffect(nearEndPrompt, playbackEnded, autoNextCancelled, onNextEpisode) {
+        if ((nearEndPrompt || playbackEnded) && !autoNextCancelled && onNextEpisode != null) {
+            countdown = if (playbackEnded) 3 else 8
             while (countdown > 0 && !autoNextCancelled) {
                 delay(1000)
                 countdown -= 1
@@ -605,7 +619,7 @@ fun Media3PlayerScreen(
                 .padding(22.dp)
         )
 
-        if (playbackEnded) {
+        if (playbackEnded || nearEndPrompt) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -615,7 +629,7 @@ fun Media3PlayerScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Playback finished",
+                        text = if (playbackEnded) "Playback finished" else "Episode ending",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CinemaWhite
