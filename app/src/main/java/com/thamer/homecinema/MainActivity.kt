@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import com.thamer.homecinema.ui.theme.CinemaWhite
 import com.thamer.homecinema.ui.theme.ThamerHomeCinemaTheme
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalTvMaterial3Api::class)
@@ -106,7 +108,17 @@ private data class MediaRow(
     val items: List<MediaCard>
 )
 
-private fun MediaCard.toStoredMedia(progressPercent: Int = 0): StoredMedia =
+private data class PlaybackRequest(
+    val media: MediaCard,
+    val providers: TmdbWatchProviders?,
+    val imdbId: String?
+)
+
+private fun MediaCard.toStoredMedia(
+    progressPercent: Int = 0,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L
+): StoredMedia =
     StoredMedia(
         title = title,
         meta = meta,
@@ -120,7 +132,9 @@ private fun MediaCard.toStoredMedia(progressPercent: Int = 0): StoredMedia =
         backdropUrl = backdropUrl,
         tmdbId = tmdbId,
         mediaType = mediaType,
-        progressPercent = progressPercent
+        progressPercent = progressPercent,
+        positionMs = positionMs,
+        durationMs = durationMs
     )
 
 private fun StoredMedia.toMediaCard(): MediaCard {
@@ -169,7 +183,7 @@ private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
     var trailerPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var moviePlayback by remember { mutableStateOf<Pair<MediaCard, TmdbWatchProviders?>?>(null) }
+    var moviePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var myList by remember {
         mutableStateOf(AppStorage.loadMyList(context).map { it.toMediaCard() })
     }
@@ -298,10 +312,48 @@ private fun ThamerHomeCinemaApp() {
             }
 
             moviePlayback != null -> {
-                val (current, providers) = moviePlayback!!
+                val request = moviePlayback!!
+                val current = request.media
+                val savedProgress = AppStorage.findContinueWatching(
+                    context = context,
+                    tmdbId = current.tmdbId,
+                    mediaType = current.mediaType,
+                    title = current.title
+                )
+
                 SourceSelectionScreen(
                     title = current.title,
-                    providers = providers,
+                    mediaType = current.mediaType,
+                    imdbId = request.imdbId,
+                    providers = request.providers,
+                    startPositionMs = savedProgress?.positionMs ?: 0L,
+                    onProgress = { positionMs, durationMs ->
+                        if (durationMs > 0L) {
+                            val percent = ((positionMs * 100L) / durationMs)
+                                .toInt()
+                                .coerceIn(0, 100)
+
+                            if (percent >= 95) {
+                                AppStorage.removeContinueWatching(
+                                    context,
+                                    current.toStoredMedia()
+                                )
+                            } else if (positionMs > 0L) {
+                                AppStorage.upsertContinueWatching(
+                                    context,
+                                    current.toStoredMedia(
+                                        progressPercent = percent,
+                                        positionMs = positionMs,
+                                        durationMs = durationMs
+                                    )
+                                )
+                            }
+
+                            continueWatchingItems = AppStorage
+                                .loadContinueWatching(context)
+                                .map { it.toMediaCard() }
+                        }
+                    },
                     onBack = { moviePlayback = null }
                 )
             }
@@ -315,8 +367,12 @@ private fun ThamerHomeCinemaApp() {
             MovieDetailsScreen(
                 media = currentMedia,
                 isInMyList = isInMyList,
-                onPlay = { providers ->
-                    moviePlayback = currentMedia to providers
+                onPlay = { providers, imdbId ->
+                    moviePlayback = PlaybackRequest(
+                        media = currentMedia,
+                        providers = providers,
+                        imdbId = imdbId
+                    )
                 },
                 onPlayTrailer = { url ->
                     trailerPlayback = currentMedia.title to url
@@ -733,7 +789,7 @@ private fun PosterCard(
 private fun MovieDetailsScreen(
     media: MediaCard,
     isInMyList: Boolean,
-    onPlay: (TmdbWatchProviders?) -> Unit,
+    onPlay: (TmdbWatchProviders?, String?) -> Unit,
     onPlayTrailer: (String) -> Unit,
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
@@ -741,6 +797,7 @@ private fun MovieDetailsScreen(
     var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
     var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
+    var externalImdbId by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var watchProviders by remember(media.tmdbId, media.mediaType) { mutableStateOf<TmdbWatchProviders?>(null) }
 
     LaunchedEffect(media.tmdbId, media.mediaType) {
@@ -769,7 +826,7 @@ private fun MovieDetailsScreen(
     }
 
     LaunchedEffect(media.tmdbId, media.title, media.year, media.mediaType) {
-        val imdbId = media.tmdbId?.let { id ->
+        externalImdbId = media.tmdbId?.let { id ->
             TmdbService.imdbId(
                 token = BuildConfig.TMDB_READ_TOKEN,
                 mediaType = media.mediaType,
@@ -777,10 +834,10 @@ private fun MovieDetailsScreen(
             )
         }
 
-        omdbRatings = if (!imdbId.isNullOrBlank()) {
+        omdbRatings = if (!externalImdbId.isNullOrBlank()) {
             OmdbService.ratingsByImdbId(
                 apiKey = BuildConfig.OMDB_API_KEY,
-                imdbId = imdbId
+                imdbId = externalImdbId!!
             )
         } else {
             OmdbService.ratings(
@@ -978,7 +1035,7 @@ private fun MovieDetailsScreen(
                 DetailsButton(
                     label = "Play",
                     emphasized = true,
-                    onClick = { onPlay(watchProviders) }
+                    onClick = { onPlay(watchProviders, externalImdbId) }
                 )
                 DetailsButton(
                     label = if (trailerLoading) "Trailer..." else "Trailer",
