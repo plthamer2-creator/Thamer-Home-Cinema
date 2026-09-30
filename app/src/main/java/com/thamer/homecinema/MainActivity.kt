@@ -340,6 +340,8 @@ private fun ThamerHomeCinemaApp() {
                 },
                 onBack = { selectedMedia = null }
             )
+            }
+
             else -> {
             Row(Modifier.fillMaxSize()) {
                 NavigationRail(
