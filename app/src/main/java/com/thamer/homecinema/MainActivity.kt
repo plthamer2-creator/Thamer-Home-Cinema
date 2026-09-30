@@ -694,6 +694,7 @@ private fun MovieDetailsScreen(
     var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
     var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
+    var omdbStatus by remember(media.title, media.year, media.mediaType) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(media.tmdbId, media.mediaType) {
         val id = media.tmdbId
@@ -710,6 +711,8 @@ private fun MovieDetailsScreen(
     }
 
     LaunchedEffect(media.tmdbId, media.title, media.year, media.mediaType) {
+        omdbStatus = "Loading OMDb..."
+
         val imdbId = media.tmdbId?.let { id ->
             TmdbService.imdbId(
                 token = BuildConfig.TMDB_READ_TOKEN,
@@ -730,6 +733,13 @@ private fun MovieDetailsScreen(
                 year = media.year,
                 mediaType = media.mediaType
             )
+        }
+
+        if (omdbRatings != null) {
+            omdbStatus = null
+        } else {
+            val d = OmdbService.diagnose(BuildConfig.OMDB_API_KEY)
+            omdbStatus = "OMDb: " + d.message + " | key length=" + d.keyLength
         }
     }
 
@@ -834,6 +844,15 @@ private fun MovieDetailsScreen(
                 omdbRatings?.rottenTomatoes?.let {
                     Text("Rotten Tomatoes $it", fontSize = 14.sp, color = CinemaSilver)
                 }
+            }
+
+            omdbStatus?.let { statusText ->
+                Text(
+                    text = statusText,
+                    fontSize = 12.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(8.dp))
             }
 
             Spacer(Modifier.height(12.dp))
