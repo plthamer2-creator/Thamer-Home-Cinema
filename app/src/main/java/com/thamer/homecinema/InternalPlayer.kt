@@ -136,7 +136,7 @@ fun SourceSelectionScreen(
     var addonStreams by remember(imdbId, mediaType) { mutableStateOf<List<AddonStream>>(emptyList()) }
     var addonSubtitles by remember(imdbId, mediaType) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
     var addonLoading by remember(imdbId, mediaType) { mutableStateOf(false) }
-    var directPlayback by remember { mutableStateOf<AddonStream?>(null) }
+    var directPlayback by remember(imdbId) { mutableStateOf<AddonStream?>(null) }
 
     LaunchedEffect(imdbId, mediaType, installedAddons) {
         val externalId = imdbId
