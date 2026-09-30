@@ -225,6 +225,9 @@ private fun ThamerHomeCinemaApp() {
     var searchLoading by remember { mutableStateOf(false) }
     var catalogLoading by remember { mutableStateOf(true) }
     var catalogError by remember { mutableStateOf<String?>(null) }
+    var previewMedia by remember { mutableStateOf<MediaCard?>(null) }
+    var previewTrailerUrl by remember { mutableStateOf<String?>(null) }
+    var processedCompletionKeys by remember { mutableStateOf(setOf<String>()) }
 
     var rows by remember {
         mutableStateOf(
@@ -313,6 +316,27 @@ private fun ThamerHomeCinemaApp() {
                     .map { it.toMediaCard() }
             }.getOrDefault(emptyList())
             searchLoading = false
+        }
+    }
+
+    LaunchedEffect(selectedDestination) {
+        if (selectedDestination != Destination.Home) {
+            previewMedia = null
+            previewTrailerUrl = null
+        }
+    }
+
+    LaunchedEffect(previewMedia?.tmdbId, previewMedia?.mediaType) {
+        previewTrailerUrl = null
+        val item = previewMedia ?: return@LaunchedEffect
+        val id = item.tmdbId ?: return@LaunchedEffect
+        delay(900)
+        if (previewMedia?.tmdbId == id && selectedDestination == Destination.Home) {
+            previewTrailerUrl = TmdbService.trailerUrl(
+                token = BuildConfig.TMDB_READ_TOKEN,
+                mediaType = item.mediaType,
+                id = id
+            )
         }
     }
 
@@ -449,15 +473,85 @@ private fun ThamerHomeCinemaApp() {
                                 .toInt()
                                 .coerceIn(0, 100)
 
-                            if (percent >= 95) {
-                                AppStorage.removeContinueWatching(
-                                    context,
-                                    current.toStoredMedia(
+                            val isEpisode = current.mediaType == "tv" &&
+                                current.tmdbId != null &&
+                                request.seasonNumber != null &&
+                                request.episodeNumber != null
+
+                            if (isEpisode && percent >= 90) {
+                                val completionKey =
+                                    current.tmdbId.toString() + ":" +
+                                        request.seasonNumber + ":" +
+                                        request.episodeNumber
+
+                                if (completionKey !in processedCompletionKeys) {
+                                    processedCompletionKeys = processedCompletionKeys + completionKey
+
+                                    WatchHistoryStorage.markWatched(
+                                        context = context,
+                                        tmdbId = current.tmdbId,
+                                        seasonNumber = request.seasonNumber,
+                                        episodeNumber = request.episodeNumber
+                                    )
+
+                                    val completedItem = current.toStoredMedia(
+                                        progressPercent = 100,
+                                        positionMs = durationMs,
+                                        durationMs = durationMs,
                                         imdbIdOverride = request.imdbId,
                                         seasonNumberOverride = request.seasonNumber,
                                         episodeNumberOverride = request.episodeNumber,
                                         episodeTitleOverride = request.episodeTitle
                                     )
+
+                                    AppStorage.removeContinueWatching(context, completedItem)
+
+                                    scope.launch {
+                                        val next = TvMetadataService.nextEpisode(
+                                            token = BuildConfig.TMDB_READ_TOKEN,
+                                            tvId = current.tmdbId,
+                                            seasonNumber = request.seasonNumber,
+                                            episodeNumber = request.episodeNumber
+                                        )
+
+                                        if (next != null) {
+                                            AppStorage.upsertContinueWatching(
+                                                context,
+                                                current.toStoredMedia(
+                                                    progressPercent = 0,
+                                                    positionMs = 0L,
+                                                    durationMs = 0L,
+                                                    imdbIdOverride = request.imdbId,
+                                                    seasonNumberOverride = next.first,
+                                                    episodeNumberOverride = next.second.episodeNumber,
+                                                    episodeTitleOverride = next.second.name
+                                                ).copy(
+                                                    meta = "Next episode • S" +
+                                                        next.first.toString().padStart(2, '0') +
+                                                        "E" + next.second.episodeNumber.toString().padStart(2, '0') +
+                                                        " • " + next.second.name
+                                                )
+                                            )
+                                        } else {
+                                            AppStorage.upsertContinueWatching(
+                                                context,
+                                                completedItem.copy(
+                                                    meta = "Series completed • S" +
+                                                        request.seasonNumber.toString().padStart(2, '0') +
+                                                        "E" + request.episodeNumber.toString().padStart(2, '0')
+                                                )
+                                            )
+                                        }
+
+                                        continueWatchingItems = AppStorage
+                                            .loadContinueWatching(context)
+                                            .map { it.toMediaCard() }
+                                    }
+                                }
+                            } else if (!isEpisode && percent >= 95) {
+                                AppStorage.removeContinueWatching(
+                                    context,
+                                    current.toStoredMedia()
                                 )
                             } else if (positionMs > 0L) {
                                 AppStorage.upsertContinueWatching(
@@ -535,7 +629,11 @@ private fun ThamerHomeCinemaApp() {
                         .fillMaxHeight()
                         .padding(start = 34.dp, end = 44.dp, top = 26.dp)
                 ) {
-                    HeroHeader(selectedDestination)
+                    HeroHeader(
+                        destination = selectedDestination,
+                        previewMedia = if (selectedDestination == Destination.Home) previewMedia else null,
+                        previewTrailerUrl = if (selectedDestination == Destination.Home) previewTrailerUrl else null
+                    )
                     Spacer(Modifier.height(22.dp))
 
                     when (selectedDestination) {
@@ -572,6 +670,11 @@ private fun ThamerHomeCinemaApp() {
                                     items(visibleRows.filter { it.items.isNotEmpty() }) { row ->
                                         MediaShelf(
                                             row = row,
+                                            onMediaFocus = { item ->
+                                                if (selectedDestination == Destination.Home) {
+                                                    previewMedia = item
+                                                }
+                                            },
                                             onMediaClick = { item ->
                                                 if (row.title == "Continue Watching") {
                                                     moviePlayback = PlaybackRequest(
@@ -688,7 +791,10 @@ private fun RailItem(
                     else -> Color.Transparent
                 }
             )
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
             .onKeyEvent { event ->
                 if (
                     event.type == KeyEventType.KeyUp &&
@@ -716,7 +822,11 @@ private fun RailItem(
 }
 
 @Composable
-private fun HeroHeader(destination: Destination) {
+private fun HeroHeader(
+    destination: Destination,
+    previewMedia: MediaCard? = null,
+    previewTrailerUrl: String? = null
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -724,13 +834,31 @@ private fun HeroHeader(destination: Destination) {
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF080B0F))
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.thamer_cinema_bg),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.CenterEnd,
-            modifier = Modifier.fillMaxSize()
-        )
+        when {
+            previewTrailerUrl != null -> {
+                InlineTrailerPreview(
+                    trailerUrl = previewTrailerUrl,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            previewMedia?.backdropUrl != null -> {
+                AsyncImage(
+                    model = previewMedia.backdropUrl,
+                    contentDescription = previewMedia.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                Image(
+                    painter = painterResource(id = R.drawable.thamer_cinema_bg),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.CenterEnd,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -753,21 +881,27 @@ private fun HeroHeader(destination: Destination) {
                 .padding(start = 34.dp, bottom = 28.dp)
         ) {
             Text(
-                text = if (destination == Destination.Home) "THAMER HOME CINEMA" else destination.label.uppercase(),
+                text = when {
+                    previewMedia != null -> if (previewMedia.mediaType == "tv") "TV SERIES" else "MOVIE"
+                    destination == Destination.Home -> "THAMER HOME CINEMA"
+                    else -> destination.label.uppercase()
+                },
                 fontSize = 11.sp,
                 letterSpacing = 4.sp,
                 color = CinemaMuted
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (destination == Destination.Home) "Your cinema. Your way." else destination.label,
+                text = previewMedia?.title
+                    ?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CinemaWhite
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = if (destination == Destination.Home)
+                text = previewMedia?.overview?.take(180)
+                    ?: if (destination == Destination.Home)
                     "Premium picture. Powerful sound. Simple control."
                 else
                     when (destination) {
@@ -781,7 +915,15 @@ private fun HeroHeader(destination: Destination) {
                 fontSize = 14.sp,
                 color = CinemaMuted
             )
-            if (destination == Destination.Home) {
+            if (previewMedia != null) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroChip(previewMedia.year)
+                    HeroChip("TMDb " + previewMedia.rating)
+                    HeroChip(if (previewMedia.mediaType == "tv") "Series" else "Movie")
+                    if (previewTrailerUrl != null) HeroChip("Preview")
+                }
+            } else if (destination == Destination.Home) {
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroChip("4K")
@@ -809,6 +951,7 @@ private fun HeroChip(text: String) {
 @Composable
 private fun MediaShelf(
     row: MediaRow,
+    onMediaFocus: (MediaCard) -> Unit = {},
     onMediaClick: (MediaCard) -> Unit
 ) {
     Column {
@@ -825,6 +968,7 @@ private fun MediaShelf(
             items(row.items) { item ->
                 PosterCard(
                     item = item,
+                    onFocus = { onMediaFocus(item) },
                     onClick = { onMediaClick(item) }
                 )
             }
@@ -835,6 +979,7 @@ private fun MediaShelf(
 @Composable
 private fun PosterCard(
     item: MediaCard,
+    onFocus: () -> Unit = {},
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
