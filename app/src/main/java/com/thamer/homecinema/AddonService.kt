@@ -24,7 +24,57 @@ data class AddonStream(
     val addonName: String,
     val name: String,
     val title: String,
-    val url: String
+    val url: String,
+    val resolution: Int = 0,
+    val hdr: String? = null,
+    val codec: String? = null,
+    val audio: String? = null,
+    val sizeBytes: Long? = null,
+    val language: String? = null,
+    val rdCached: Boolean = false,
+    val rdDownload: Boolean = false
+) {
+    val qualityLabel: String
+        get() = when {
+            resolution >= 2160 -> "4K"
+            resolution >= 1440 -> "1440p"
+            resolution >= 1080 -> "1080p"
+            resolution >= 720 -> "720p"
+            resolution > 0 -> "${resolution}p"
+            else -> "Auto"
+        }
+
+    val sourceTypeLabel: String
+        get() = when {
+            rdCached -> "RD+"
+            rdDownload -> "RD download"
+            else -> addonName
+        }
+
+    val sizeLabel: String?
+        get() = sizeBytes?.let { bytes ->
+            val gb = bytes.toDouble() / 1024.0 / 1024.0 / 1024.0
+            if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
+            else String.format(java.util.Locale.US, "%.0f MB", bytes.toDouble() / 1024.0 / 1024.0)
+        }
+
+    val technicalLabel: String
+        get() = listOfNotNull(
+            qualityLabel,
+            hdr,
+            codec,
+            audio,
+            sizeLabel,
+            language
+        ).distinct().joinToString(" · ")
+}
+
+data class AddonSubtitle(
+    val addonName: String,
+    val id: String,
+    val url: String,
+    val language: String,
+    val label: String
 )
 
 object AddonService {
@@ -138,14 +188,86 @@ object AddonService {
                             .takeIf { it.startsWith("https://") || it.startsWith("http://") }
                             ?: continue
 
+                        val name = item.optString("name").ifBlank { addon.name }
+                        val title = item.optString("title").ifBlank {
+                            item.optString("description").ifBlank { "Direct stream" }
+                        }
+                        val parsed = parseStreamMetadata(name + " " + title)
+
                         add(
                             AddonStream(
                                 addonName = addon.name,
-                                name = item.optString("name").ifBlank { addon.name },
-                                title = item.optString("title").ifBlank {
-                                    item.optString("description").ifBlank { "Direct stream" }
-                                },
-                                url = directUrl
+                                name = name,
+                                title = title,
+                                url = directUrl,
+                                resolution = parsed.resolution,
+                                hdr = parsed.hdr,
+                                codec = parsed.codec,
+                                audio = parsed.audio,
+                                sizeBytes = parsed.sizeBytes,
+                                language = parsed.language,
+                                rdCached = parsed.rdCached,
+                                rdDownload = parsed.rdDownload
+                            )
+                        )
+                    }
+                }.sortedWith(
+                    compareByDescending<AddonStream> { it.rdCached }
+                        .thenByDescending { it.resolution }
+                        .thenByDescending { it.hdr != null }
+                        .thenByDescending { it.sizeBytes ?: 0L }
+                        .thenBy { it.rdDownload }
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun fetchSubtitles(
+        addon: InstalledAddon,
+        mediaType: String,
+        externalId: String
+    ): List<AddonSubtitle> = withContext(Dispatchers.IO) {
+        if ("subtitles" !in addon.resources) return@withContext emptyList()
+
+        val addonType = if (mediaType == "tv") "series" else "movie"
+        if (addon.types.isNotEmpty() && addonType !in addon.types) return@withContext emptyList()
+
+        val encodedId = externalId
+            .split(":")
+            .joinToString(":") { part ->
+                URLEncoder.encode(part, "UTF-8").replace("+", "%20")
+            }
+
+        val url = "${addon.baseUrl}/subtitles/$addonType/$encodedId.json"
+        val request = Request.Builder()
+            .url(url)
+            .header("accept", "application/json")
+            .build()
+
+        return@withContext try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use emptyList()
+                val root = JSONObject(response.body?.string().orEmpty())
+                val array = root.optJSONArray("subtitles") ?: return@use emptyList()
+
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val subtitleUrl = item.optString("url")
+                            .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                            ?: continue
+                        val lang = item.optString("lang").ifBlank {
+                            item.optString("language").ifBlank { "und" }
+                        }
+                        add(
+                            AddonSubtitle(
+                                addonName = addon.name,
+                                id = item.optString("id").ifBlank { "${addon.id}-$i" },
+                                url = subtitleUrl,
+                                language = lang,
+                                label = item.optString("name").ifBlank { lang.uppercase() }
                             )
                         )
                     }
@@ -154,6 +276,84 @@ object AddonService {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private data class ParsedStreamMetadata(
+        val resolution: Int,
+        val hdr: String?,
+        val codec: String?,
+        val audio: String?,
+        val sizeBytes: Long?,
+        val language: String?,
+        val rdCached: Boolean,
+        val rdDownload: Boolean
+    )
+
+    private fun parseStreamMetadata(raw: String): ParsedStreamMetadata {
+        val text = raw.lowercase()
+        val resolution = when {
+            "2160p" in text || "4k" in text -> 2160
+            "1440p" in text -> 1440
+            "1080p" in text -> 1080
+            "720p" in text -> 720
+            "480p" in text -> 480
+            else -> 0
+        }
+
+        val hdr = when {
+            "dolby vision" in text || "dv " in text || ".dv." in text -> "Dolby Vision"
+            "hdr10+" in text -> "HDR10+"
+            "hdr10" in text -> "HDR10"
+            "hdr" in text -> "HDR"
+            else -> null
+        }
+
+        val codec = when {
+            "av1" in text -> "AV1"
+            "hevc" in text || "h265" in text || "x265" in text -> "HEVC"
+            "h264" in text || "x264" in text || "avc" in text -> "H.264"
+            else -> null
+        }
+
+        val audio = when {
+            "atmos" in text -> "Atmos"
+            "truehd" in text -> "TrueHD"
+            "dts-hd" in text || "dtshd" in text -> "DTS-HD"
+            "dts" in text -> "DTS"
+            "eac3" in text || "e-ac-3" in text -> "E-AC-3"
+            "aac" in text -> "AAC"
+            else -> null
+        }
+
+        val language = when {
+            "arabic" in text || " ar " in " $text " || "🇸🇦" in raw -> "AR"
+            "english" in text || " en " in " $text " || "🇬🇧" in raw || "🇺🇸" in raw -> "EN"
+            "french" in text || " vostfr" in text || "🇫🇷" in raw -> "FR"
+            else -> null
+        }
+
+        val sizeRegex = Regex("""(\d+(?:\.\d+)?)\s*(gb|mb|tb)""", RegexOption.IGNORE_CASE)
+        val match = sizeRegex.find(raw)
+        val sizeBytes = match?.let {
+            val number = it.groupValues[1].toDoubleOrNull() ?: return@let null
+            when (it.groupValues[2].lowercase()) {
+                "tb" -> (number * 1024 * 1024 * 1024 * 1024).toLong()
+                "gb" -> (number * 1024 * 1024 * 1024).toLong()
+                "mb" -> (number * 1024 * 1024).toLong()
+                else -> null
+            }
+        }
+
+        return ParsedStreamMetadata(
+            resolution = resolution,
+            hdr = hdr,
+            codec = codec,
+            audio = audio,
+            sizeBytes = sizeBytes,
+            language = language,
+            rdCached = "[rd+]" in text || " rd+ " in " $text ",
+            rdDownload = "[rd download]" in text || "rd download" in text
+        )
     }
 
     private fun normalizeManifestUrl(raw: String): String? {
