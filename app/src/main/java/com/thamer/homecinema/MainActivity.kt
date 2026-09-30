@@ -323,6 +323,7 @@ private fun ThamerHomeCinemaApp() {
 
                 SourceSelectionScreen(
                     title = current.title,
+                    backdropUrl = current.backdropUrl,
                     mediaType = current.mediaType,
                     imdbId = request.imdbId,
                     providers = request.providers,
