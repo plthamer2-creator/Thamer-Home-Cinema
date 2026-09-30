@@ -17,6 +17,10 @@ data class StoredMedia(
     val backdropUrl: String?,
     val tmdbId: Int?,
     val mediaType: String,
+    val imdbId: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null,
     val progressPercent: Int = 0,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -28,6 +32,7 @@ object AppStorage {
     private const val MY_LIST = "my_list"
     private const val CONTINUE = "continue_watching"
     private const val ADDONS = "installed_addons"
+    private const val REAL_DEBRID_SESSION = "real_debrid_session"
 
     fun loadMyList(context: Context): List<StoredMedia> =
         readList(context, MY_LIST)
@@ -83,6 +88,40 @@ object AppStorage {
         }.getOrDefault(emptyList())
     }
 
+    fun loadRealDebridSession(context: Context): RealDebridSession? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(REAL_DEBRID_SESSION, null)
+            ?: return null
+
+        return runCatching {
+            val o = JSONObject(raw)
+            RealDebridSession(
+                clientId = o.getString("clientId"),
+                clientSecret = o.getString("clientSecret"),
+                accessToken = o.getString("accessToken"),
+                refreshToken = o.getString("refreshToken"),
+                expiresAtMs = o.optLong("expiresAtMs", 0L)
+            )
+        }.getOrNull()
+    }
+
+    fun saveRealDebridSession(context: Context, session: RealDebridSession?) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (session == null) {
+            prefs.edit().remove(REAL_DEBRID_SESSION).apply()
+            return
+        }
+
+        val json = JSONObject().apply {
+            put("clientId", session.clientId)
+            put("clientSecret", session.clientSecret)
+            put("accessToken", session.accessToken)
+            put("refreshToken", session.refreshToken)
+            put("expiresAtMs", session.expiresAtMs)
+        }
+        prefs.edit().putString(REAL_DEBRID_SESSION, json.toString()).apply()
+    }
+
     fun saveAddons(context: Context, addons: List<InstalledAddon>) {
         val arr = JSONArray()
         addons.forEach { addon ->
@@ -111,13 +150,23 @@ object AppStorage {
         context: Context,
         tmdbId: Int?,
         mediaType: String,
-        title: String
+        title: String,
+        seasonNumber: Int? = null,
+        episodeNumber: Int? = null
     ): StoredMedia? =
         loadContinueWatching(context).firstOrNull {
-            if (tmdbId != null && it.tmdbId != null) {
+            val sameTitle = if (tmdbId != null && it.tmdbId != null) {
                 it.tmdbId == tmdbId && it.mediaType == mediaType
             } else {
                 it.title == title && it.mediaType == mediaType
+            }
+
+            if (mediaType == "tv" && seasonNumber != null && episodeNumber != null) {
+                sameTitle &&
+                    it.seasonNumber == seasonNumber &&
+                    it.episodeNumber == episodeNumber
+            } else {
+                sameTitle
             }
         }
 
@@ -135,12 +184,21 @@ object AppStorage {
             values.forEach { value -> put(value) }
         }
 
-    private fun sameMedia(a: StoredMedia, b: StoredMedia): Boolean =
-        if (a.tmdbId != null && b.tmdbId != null) {
+    private fun sameMedia(a: StoredMedia, b: StoredMedia): Boolean {
+        val sameBase = if (a.tmdbId != null && b.tmdbId != null) {
             a.tmdbId == b.tmdbId && a.mediaType == b.mediaType
         } else {
             a.title == b.title && a.mediaType == b.mediaType
         }
+
+        return if (a.mediaType == "tv" || b.mediaType == "tv") {
+            sameBase &&
+                a.seasonNumber == b.seasonNumber &&
+                a.episodeNumber == b.episodeNumber
+        } else {
+            sameBase
+        }
+    }
 
     private fun readList(context: Context, key: String): List<StoredMedia> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -166,6 +224,10 @@ object AppStorage {
                             backdropUrl = o.optString("backdropUrl").takeIf { it.isNotBlank() },
                             tmdbId = if (o.has("tmdbId") && !o.isNull("tmdbId")) o.optInt("tmdbId") else null,
                             mediaType = o.optString("mediaType", "movie"),
+                            imdbId = o.optString("imdbId").takeIf { it.isNotBlank() },
+                            seasonNumber = if (o.has("seasonNumber") && !o.isNull("seasonNumber")) o.optInt("seasonNumber") else null,
+                            episodeNumber = if (o.has("episodeNumber") && !o.isNull("episodeNumber")) o.optInt("episodeNumber") else null,
+                            episodeTitle = o.optString("episodeTitle").takeIf { it.isNotBlank() },
                             progressPercent = o.optInt("progressPercent", 0),
                             positionMs = o.optLong("positionMs", 0L),
                             durationMs = o.optLong("durationMs", 0L),
@@ -194,6 +256,10 @@ object AppStorage {
                     put("backdropUrl", item.backdropUrl)
                     put("tmdbId", item.tmdbId)
                     put("mediaType", item.mediaType)
+                    put("imdbId", item.imdbId)
+                    put("seasonNumber", item.seasonNumber)
+                    put("episodeNumber", item.episodeNumber)
+                    put("episodeTitle", item.episodeTitle)
                     put("progressPercent", item.progressPercent)
                     put("positionMs", item.positionMs)
                     put("durationMs", item.durationMs)
