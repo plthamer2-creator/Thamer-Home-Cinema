@@ -18,6 +18,8 @@ data class StoredMedia(
     val tmdbId: Int?,
     val mediaType: String,
     val progressPercent: Int = 0,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
     val updatedAt: Long = 0L
 )
 
@@ -84,6 +86,8 @@ object AppStorage {
                             tmdbId = if (o.has("tmdbId") && !o.isNull("tmdbId")) o.optInt("tmdbId") else null,
                             mediaType = o.optString("mediaType", "movie"),
                             progressPercent = o.optInt("progressPercent", 0),
+                            positionMs = o.optLong("positionMs", 0L),
+                            durationMs = o.optLong("durationMs", 0L),
                             updatedAt = o.optLong("updatedAt", 0L)
                         )
                     )
@@ -110,6 +114,8 @@ object AppStorage {
                     put("tmdbId", item.tmdbId)
                     put("mediaType", item.mediaType)
                     put("progressPercent", item.progressPercent)
+                    put("positionMs", item.positionMs)
+                    put("durationMs", item.durationMs)
                     put("updatedAt", item.updatedAt)
                 }
             )
