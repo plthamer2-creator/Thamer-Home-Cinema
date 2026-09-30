@@ -104,7 +104,8 @@ private data class MediaCard(
     val imdbId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val episodeTitle: String? = null
+    val episodeTitle: String? = null,
+    val autoPlayBestSource: Boolean = false
 )
 
 private data class MediaRow(
@@ -410,6 +411,7 @@ private fun ThamerHomeCinemaApp() {
                     imdbId = addonContentId,
                     providers = request.providers,
                     startPositionMs = savedProgress?.positionMs ?: 0L,
+                    autoPlayBestSource = request.autoPlayBestSource,
                     nextEpisodeLabel = if (
                         request.seasonNumber != null && request.episodeNumber != null
                     ) "Next Episode" else null,
@@ -431,7 +433,8 @@ private fun ThamerHomeCinemaApp() {
                                     moviePlayback = request.copy(
                                         seasonNumber = next.first,
                                         episodeNumber = next.second.episodeNumber,
-                                        episodeTitle = next.second.name
+                                        episodeTitle = next.second.name,
+                                        autoPlayBestSource = true
                                     )
                                 } else {
                                     moviePlayback = null
