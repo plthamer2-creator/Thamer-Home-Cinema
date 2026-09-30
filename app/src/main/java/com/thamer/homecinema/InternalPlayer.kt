@@ -63,6 +63,39 @@ import kotlinx.coroutines.delay
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
+fun InlineTrailerPreview(
+    trailerUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val key = youtubeKey(trailerUrl) ?: return
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                webChromeClient = WebChromeClient()
+                webViewClient = WebViewClient()
+                loadUrl(
+                    "https://www.youtube.com/embed/$key" +
+                        "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
+                )
+            }
+        },
+        update = { webView ->
+            webView.loadUrl(
+                "https://www.youtube.com/embed/$key" +
+                    "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
+            )
+        }
+    )
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
 fun InternalTrailerScreen(
     title: String,
     trailerUrl: String,
