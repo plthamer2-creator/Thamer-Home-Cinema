@@ -104,8 +104,7 @@ private data class MediaCard(
     val imdbId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val episodeTitle: String? = null,
-    val autoPlayBestSource: Boolean = false
+    val episodeTitle: String? = null
 )
 
 private data class MediaRow(
@@ -119,7 +118,8 @@ private data class PlaybackRequest(
     val imdbId: String?,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val episodeTitle: String? = null
+    val episodeTitle: String? = null,
+    val autoPlayBestSource: Boolean = false
 )
 
 private fun MediaCard.toStoredMedia(
