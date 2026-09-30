@@ -50,6 +50,13 @@ fun EpisodeBrowserScreen(
     onEpisodeSelected: (seasonNumber: Int, episode: TmdbEpisode) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedProgress = remember(tvId) {
+        AppStorage.loadContinueWatching(context)
+            .filter { it.tmdbId == tvId && it.mediaType == "tv" }
+            .associateBy { (it.seasonNumber ?: -1) to (it.episodeNumber ?: -1) }
+    }
+
     var seasons by remember(tvId) { mutableStateOf<List<TmdbSeason>>(emptyList()) }
     var selectedSeason by remember(tvId) { mutableStateOf<TmdbSeason?>(null) }
     var episodes by remember(tvId) { mutableStateOf<List<TmdbEpisode>>(emptyList()) }
@@ -149,6 +156,9 @@ fun EpisodeBrowserScreen(
                         EpisodeRow(
                             seasonNumber = selectedSeason?.seasonNumber ?: 1,
                             episode = episode,
+                            progressPercent = savedProgress[
+                                (selectedSeason?.seasonNumber ?: 1) to episode.episodeNumber
+                            ]?.progressPercent ?: 0,
                             onClick = {
                                 onEpisodeSelected(
                                     selectedSeason?.seasonNumber ?: 1,
@@ -199,6 +209,7 @@ private fun SeasonChip(
 private fun EpisodeRow(
     seasonNumber: Int,
     episode: TmdbEpisode,
+    progressPercent: Int,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -253,6 +264,16 @@ private fun EpisodeRow(
                     text = details,
                     fontSize = 12.sp,
                     color = if (focused) Color(0xFF49515A) else CinemaMuted
+                )
+            }
+
+            if (progressPercent > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Resume $progressPercent%",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (focused) Color(0xFF313841) else CinemaSilver
                 )
             }
 
