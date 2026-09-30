@@ -40,13 +40,41 @@ object AppStorage {
     fun saveMyList(context: Context, items: List<StoredMedia>) =
         writeList(context, MY_LIST, items)
 
-    fun loadContinueWatching(context: Context): List<StoredMedia> =
-        readList(context, CONTINUE)
+    fun loadContinueWatching(context: Context): List<StoredMedia> {
+        val sorted = readList(context, CONTINUE)
             .sortedByDescending { it.updatedAt }
 
+        val seenSeries = mutableSetOf<String>()
+        return sorted.filter { item ->
+            if (item.mediaType != "tv") {
+                true
+            } else {
+                val key = if (item.tmdbId != null) {
+                    "tmdb:${item.tmdbId}"
+                } else {
+                    "title:${item.title.lowercase()}"
+                }
+                seenSeries.add(key)
+            }
+        }
+    }
+
     fun upsertContinueWatching(context: Context, item: StoredMedia) {
-        val current = loadContinueWatching(context).toMutableList()
-        current.removeAll { sameMedia(it, item) }
+        val current = readList(context, CONTINUE).toMutableList()
+
+        if (item.mediaType == "tv") {
+            current.removeAll { existing ->
+                if (item.tmdbId != null && existing.tmdbId != null) {
+                    existing.mediaType == "tv" && existing.tmdbId == item.tmdbId
+                } else {
+                    existing.mediaType == "tv" &&
+                        existing.title.equals(item.title, ignoreCase = true)
+                }
+            }
+        } else {
+            current.removeAll { sameMedia(it, item) }
+        }
+
         current.add(0, item.copy(updatedAt = System.currentTimeMillis()))
         writeList(context, CONTINUE, current.take(12))
     }
