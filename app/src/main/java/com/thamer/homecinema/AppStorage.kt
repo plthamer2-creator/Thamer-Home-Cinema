@@ -27,6 +27,7 @@ object AppStorage {
     private const val PREFS = "thamer_home_cinema"
     private const val MY_LIST = "my_list"
     private const val CONTINUE = "continue_watching"
+    private const val ADDONS = "installed_addons"
 
     fun loadMyList(context: Context): List<StoredMedia> =
         readList(context, MY_LIST)
@@ -53,6 +54,84 @@ object AppStorage {
     fun clearContinueWatching(context: Context) {
         writeList(context, CONTINUE, emptyList())
     }
+
+    fun loadAddons(context: Context): List<InstalledAddon> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(ADDONS, "[]")
+            .orEmpty()
+
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        InstalledAddon(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            version = o.optString("version"),
+                            description = o.optString("description"),
+                            manifestUrl = o.optString("manifestUrl"),
+                            baseUrl = o.optString("baseUrl"),
+                            resources = jsonArrayToSet(o.optJSONArray("resources")),
+                            types = jsonArrayToSet(o.optJSONArray("types")),
+                            idPrefixes = jsonArrayToSet(o.optJSONArray("idPrefixes"))
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAddons(context: Context, addons: List<InstalledAddon>) {
+        val arr = JSONArray()
+        addons.forEach { addon ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", addon.id)
+                    put("name", addon.name)
+                    put("version", addon.version)
+                    put("description", addon.description)
+                    put("manifestUrl", addon.manifestUrl)
+                    put("baseUrl", addon.baseUrl)
+                    put("resources", setToJsonArray(addon.resources))
+                    put("types", setToJsonArray(addon.types))
+                    put("idPrefixes", setToJsonArray(addon.idPrefixes))
+                }
+            )
+        }
+
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(ADDONS, arr.toString())
+            .apply()
+    }
+
+    fun findContinueWatching(
+        context: Context,
+        tmdbId: Int?,
+        mediaType: String,
+        title: String
+    ): StoredMedia? =
+        loadContinueWatching(context).firstOrNull {
+            if (tmdbId != null && it.tmdbId != null) {
+                it.tmdbId == tmdbId && it.mediaType == mediaType
+            } else {
+                it.title == title && it.mediaType == mediaType
+            }
+        }
+
+    private fun jsonArrayToSet(array: JSONArray?): Set<String> {
+        if (array == null) return emptySet()
+        return buildSet {
+            for (i in 0 until array.length()) {
+                array.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+    }
+
+    private fun setToJsonArray(values: Set<String>): JSONArray =
+        JSONArray().apply { values.forEach(::put) }
 
     private fun sameMedia(a: StoredMedia, b: StoredMedia): Boolean =
         if (a.tmdbId != null && b.tmdbId != null) {
