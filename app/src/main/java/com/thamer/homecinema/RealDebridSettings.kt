@@ -225,6 +225,7 @@ private fun RdButton(
                     else -> Color(0xFF222A32)
                 }
             )
+            .onFocusChanged { focused = enabled && it.isFocused }
             .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp)
