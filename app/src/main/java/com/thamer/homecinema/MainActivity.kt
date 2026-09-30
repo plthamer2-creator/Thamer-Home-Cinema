@@ -169,7 +169,7 @@ private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
     var trailerPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var moviePlayback by remember { mutableStateOf<MediaCard?>(null) }
+    var moviePlayback by remember { mutableStateOf<Pair<MediaCard, TmdbWatchProviders?>?>(null) }
     var myList by remember {
         mutableStateOf(AppStorage.loadMyList(context).map { it.toMediaCard() })
     }
@@ -298,9 +298,10 @@ private fun ThamerHomeCinemaApp() {
             }
 
             moviePlayback != null -> {
-                val current = moviePlayback!!
-                PlaybackShellScreen(
+                val (current, providers) = moviePlayback!!
+                SourceSelectionScreen(
                     title = current.title,
+                    providers = providers,
                     onBack = { moviePlayback = null }
                 )
             }
@@ -314,15 +315,8 @@ private fun ThamerHomeCinemaApp() {
             MovieDetailsScreen(
                 media = currentMedia,
                 isInMyList = isInMyList,
-                onPlay = {
-                    moviePlayback = currentMedia
-                    AppStorage.upsertContinueWatching(
-                        context,
-                        currentMedia.toStoredMedia(progressPercent = 1)
-                    )
-                    continueWatchingItems = AppStorage
-                        .loadContinueWatching(context)
-                        .map { it.toMediaCard() }
+                onPlay = { providers ->
+                    moviePlayback = currentMedia to providers
                 },
                 onPlayTrailer = { url ->
                     trailerPlayback = currentMedia.title to url
@@ -739,7 +733,7 @@ private fun PosterCard(
 private fun MovieDetailsScreen(
     media: MediaCard,
     isInMyList: Boolean,
-    onPlay: () -> Unit,
+    onPlay: (TmdbWatchProviders?) -> Unit,
     onPlayTrailer: (String) -> Unit,
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
@@ -984,7 +978,7 @@ private fun MovieDetailsScreen(
                 DetailsButton(
                     label = "Play",
                     emphasized = true,
-                    onClick = onPlay
+                    onClick = { onPlay(watchProviders) }
                 )
                 DetailsButton(
                     label = if (trailerLoading) "Trailer..." else "Trailer",
