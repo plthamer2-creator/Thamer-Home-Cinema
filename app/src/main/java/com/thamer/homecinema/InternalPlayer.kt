@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,10 +43,14 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
@@ -121,12 +126,15 @@ fun SourceSelectionScreen(
     imdbId: String?,
     providers: TmdbWatchProviders?,
     startPositionMs: Long = 0L,
+    nextEpisodeLabel: String? = null,
+    onNextEpisode: (() -> Unit)? = null,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val installedAddons = remember { AppStorage.loadAddons(context) }
     var addonStreams by remember(imdbId, mediaType) { mutableStateOf<List<AddonStream>>(emptyList()) }
+    var addonSubtitles by remember(imdbId, mediaType) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
     var addonLoading by remember(imdbId, mediaType) { mutableStateOf(false) }
     var directPlayback by remember { mutableStateOf<AddonStream?>(null) }
 
@@ -134,14 +142,43 @@ fun SourceSelectionScreen(
         val externalId = imdbId
         if (externalId.isNullOrBlank() || installedAddons.isEmpty()) {
             addonStreams = emptyList()
+            addonSubtitles = emptyList()
             addonLoading = false
         } else {
             addonLoading = true
+
             addonStreams = buildList {
                 installedAddons.forEach { addon ->
                     addAll(AddonService.fetchStreams(addon, mediaType, externalId))
                 }
-            }.distinctBy { it.url }.take(12)
+            }
+                .distinctBy { it.url }
+                .sortedWith(
+                    compareByDescending<AddonStream> { it.rdCached }
+                        .thenByDescending { it.resolution }
+                        .thenByDescending { it.hdr != null }
+                        .thenByDescending { it.sizeBytes ?: 0L }
+                        .thenBy { it.rdDownload }
+                )
+                .take(20)
+
+            addonSubtitles = buildList {
+                installedAddons.forEach { addon ->
+                    addAll(AddonService.fetchSubtitles(addon, mediaType, externalId))
+                }
+            }
+                .distinctBy { it.url }
+                .sortedWith(
+                    compareBy<AddonSubtitle> {
+                        when (it.language.lowercase()) {
+                            "ar", "ara", "arabic" -> 0
+                            "en", "eng", "english" -> 1
+                            else -> 2
+                        }
+                    }.thenBy { it.label }
+                )
+                .take(20)
+
             addonLoading = false
         }
     }
@@ -151,7 +188,10 @@ fun SourceSelectionScreen(
         Media3PlayerScreen(
             title = title,
             mediaUrl = stream.url,
+            subtitles = addonSubtitles,
             startPositionMs = startPositionMs,
+            nextEpisodeLabel = nextEpisodeLabel,
+            onNextEpisode = onNextEpisode,
             onProgress = onProgress,
             onBack = { directPlayback = null }
         )
@@ -203,7 +243,7 @@ fun SourceSelectionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.CenterStart)
-                .padding(horizontal = 64.dp, vertical = 52.dp)
+                .padding(horizontal = 64.dp, vertical = 48.dp)
         ) {
             Text(
                 text = title,
@@ -212,7 +252,7 @@ fun SourceSelectionScreen(
                 color = CinemaWhite
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 text = "Choose a playback source",
@@ -220,7 +260,7 @@ fun SourceSelectionScreen(
                 color = CinemaMuted
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
             if (addonLoading) {
                 Text(
@@ -236,15 +276,29 @@ fun SourceSelectionScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = CinemaWhite
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(9.dp))
 
-                addonStreams.take(5).forEach { stream ->
-                    TvActionButton(
-                        label = "${stream.addonName} · ${stream.name} · ${stream.title}",
-                        emphasized = addonStreams.firstOrNull() == stream,
+                addonStreams.take(6).forEachIndexed { index, stream ->
+                    SourceButton(
+                        stream = stream,
+                        emphasized = index == 0,
                         onClick = { directPlayback = stream }
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
+                }
+
+                if (addonSubtitles.isNotEmpty()) {
+                    val languages = addonSubtitles
+                        .map { it.language.uppercase() }
+                        .distinct()
+                        .take(5)
+                        .joinToString(" · ")
+
+                    Text(
+                        text = "Subtitles available: $languages",
+                        fontSize = 12.sp,
+                        color = CinemaMuted
+                    )
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -258,7 +312,7 @@ fun SourceSelectionScreen(
                     fontSize = 13.sp,
                     color = CinemaMuted
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             Text(
@@ -268,7 +322,7 @@ fun SourceSelectionScreen(
                 color = CinemaWhite
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
 
             if (providers?.providers.isNullOrEmpty()) {
                 Text(
@@ -295,7 +349,7 @@ fun SourceSelectionScreen(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
             providers?.link?.let { link ->
                 TvActionButton(
@@ -306,7 +360,7 @@ fun SourceSelectionScreen(
                         }
                     }
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             if (installedAddons.isEmpty()) {
@@ -315,7 +369,7 @@ fun SourceSelectionScreen(
                     fontSize = 13.sp,
                     color = CinemaMuted
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             TvActionButton(
@@ -327,20 +381,131 @@ fun SourceSelectionScreen(
 }
 
 @Composable
+private fun SourceButton(
+    stream: AddonStream,
+    emphasized: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .width(940.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(
+                when {
+                    focused -> CinemaWhite
+                    emphasized -> Color(0xE6D7DCE2)
+                    else -> Color(0xD91A222B)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                if (
+                    event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.DirectionCenter ||
+                        event.key == Key.Enter ||
+                        event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${stream.sourceTypeLabel} · ${stream.addonName}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (focused || emphasized) CinemaBlack else CinemaWhite
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = stream.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 12.sp,
+                color = if (focused || emphasized) Color(0xFF313841) else CinemaSilver
+            )
+        }
+
+        Spacer(Modifier.width(14.dp))
+
+        Text(
+            text = stream.technicalLabel,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused || emphasized) CinemaBlack else CinemaSilver
+        )
+    }
+}
+
+@Composable
 fun Media3PlayerScreen(
     title: String,
     mediaUrl: String,
+    subtitles: List<AddonSubtitle> = emptyList(),
     startPositionMs: Long = 0L,
+    nextEpisodeLabel: String? = null,
+    onNextEpisode: (() -> Unit)? = null,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val player = remember(mediaUrl) {
+    var playbackEnded by remember(mediaUrl) { mutableStateOf(false) }
+    var countdown by remember(mediaUrl) { mutableIntStateOf(8) }
+    var autoNextCancelled by remember(mediaUrl) { mutableStateOf(false) }
+
+    val player = remember(mediaUrl, subtitles) {
+        val subtitleConfigs = subtitles.mapIndexed { index, subtitle ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+                .setMimeType(subtitleMimeType(subtitle.url))
+                .setLanguage(normalizeLanguage(subtitle.language))
+                .setLabel(subtitle.label)
+                .setSelectionFlags(
+                    if (index == 0 &&
+                        subtitle.language.lowercase() in setOf("ar", "ara", "arabic")
+                    ) C.SELECTION_FLAG_DEFAULT else 0
+                )
+                .build()
+        }
+
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(mediaUrl))
+            setMediaItem(
+                MediaItem.Builder()
+                    .setUri(mediaUrl)
+                    .setSubtitleConfigurations(subtitleConfigs)
+                    .build()
+            )
             prepare()
             if (startPositionMs > 0L) seekTo(startPositionMs)
             playWhenReady = true
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    playbackEnded = true
+                    val duration = player.duration.coerceAtLeast(0L)
+                    onProgress(duration, duration)
+                }
+            }
+        }
+        player.addListener(listener)
+
+        onDispose {
+            player.removeListener(listener)
+            val duration = player.duration.coerceAtLeast(0L)
+            onProgress(player.currentPosition.coerceAtLeast(0L), duration)
+            player.release()
         }
     }
 
@@ -360,11 +525,16 @@ fun Media3PlayerScreen(
         }
     }
 
-    DisposableEffect(player) {
-        onDispose {
-            val duration = player.duration.coerceAtLeast(0L)
-            onProgress(player.currentPosition.coerceAtLeast(0L), duration)
-            player.release()
+    LaunchedEffect(playbackEnded, autoNextCancelled, onNextEpisode) {
+        if (playbackEnded && !autoNextCancelled && onNextEpisode != null) {
+            countdown = 8
+            while (countdown > 0 && !autoNextCancelled) {
+                delay(1000)
+                countdown -= 1
+            }
+            if (!autoNextCancelled) {
+                onNextEpisode()
+            }
         }
     }
 
@@ -394,8 +564,72 @@ fun Media3PlayerScreen(
                 .align(Alignment.TopStart)
                 .padding(22.dp)
         )
+
+        if (playbackEnded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xE611151A))
+                    .padding(horizontal = 34.dp, vertical = 26.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Playback finished",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CinemaWhite
+                    )
+
+                    if (onNextEpisode != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (autoNextCancelled) {
+                                "Auto-play cancelled"
+                            } else {
+                                "Next episode in $countdown"
+                            },
+                            fontSize = 14.sp,
+                            color = CinemaMuted
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvActionButton(
+                                label = nextEpisodeLabel ?: "Next Episode",
+                                emphasized = true,
+                                onClick = onNextEpisode
+                            )
+                            TvActionButton(
+                                label = "Cancel",
+                                onClick = { autoNextCancelled = true }
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(16.dp))
+                        TvActionButton(label = "Back", onClick = onBack)
+                    }
+                }
+            }
+        }
     }
 }
+
+private fun subtitleMimeType(url: String): String =
+    when {
+        url.substringBefore("?").endsWith(".vtt", ignoreCase = true) -> MimeTypes.TEXT_VTT
+        url.substringBefore("?").endsWith(".ttml", ignoreCase = true) -> MimeTypes.APPLICATION_TTML
+        else -> MimeTypes.APPLICATION_SUBRIP
+    }
+
+private fun normalizeLanguage(language: String): String =
+    when (language.lowercase()) {
+        "ara", "arabic" -> "ar"
+        "eng", "english" -> "en"
+        "fra", "fre", "french" -> "fr"
+        else -> language.take(3)
+    }
 
 @Composable
 private fun TvActionButton(
