@@ -1,8 +1,6 @@
 package com.thamer.homecinema
 
-import android.content.Intent
-import android.net.Uri
-
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -108,6 +106,42 @@ private data class MediaRow(
     val items: List<MediaCard>
 )
 
+private fun MediaCard.toStoredMedia(progressPercent: Int = 0): StoredMedia =
+    StoredMedia(
+        title = title,
+        meta = meta,
+        badge = badge,
+        year = year,
+        runtime = runtime,
+        rating = rating,
+        genres = genres,
+        overview = overview,
+        posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
+        tmdbId = tmdbId,
+        mediaType = mediaType,
+        progressPercent = progressPercent
+    )
+
+private fun StoredMedia.toMediaCard(): MediaCard {
+    val seed = ((tmdbId ?: title.hashCode()) * 37) and 0xFFFFFF
+    return MediaCard(
+        title = title,
+        meta = if (progressPercent > 0) "Resume • $progressPercent%" else meta,
+        badge = badge,
+        accent = Color(0xFF000000 or (seed.toLong() and 0x00FFFFFF)),
+        year = year,
+        runtime = runtime,
+        rating = rating,
+        genres = genres,
+        overview = overview,
+        posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
+        tmdbId = tmdbId,
+        mediaType = mediaType
+    )
+}
+
 private fun TmdbMedia.toMediaCard(): MediaCard {
     val year = releaseDate.take(4).ifBlank { "—" }
     val score = String.format(Locale.US, "%.1f", rating)
@@ -131,30 +165,27 @@ private fun TmdbMedia.toMediaCard(): MediaCard {
 
 @Composable
 private fun ThamerHomeCinemaApp() {
+    val context = LocalContext.current
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
-    var myList by remember { mutableStateOf(listOf<MediaCard>()) }
+    var trailerPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var moviePlayback by remember { mutableStateOf<MediaCard?>(null) }
+    var myList by remember {
+        mutableStateOf(AppStorage.loadMyList(context).map { it.toMediaCard() })
+    }
+    var continueWatchingItems by remember {
+        mutableStateOf(AppStorage.loadContinueWatching(context).map { it.toMediaCard() })
+    }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(listOf<MediaCard>()) }
+    var searchLoading by remember { mutableStateOf(false) }
     var catalogLoading by remember { mutableStateOf(true) }
     var catalogError by remember { mutableStateOf<String?>(null) }
-
-    val continueWatching = remember {
-        MediaRow(
-            "Continue Watching",
-            listOf(
-                MediaCard("The Last Horizon", "47 min left", "4K", Color(0xFF24313A)),
-                MediaCard("Black Signal", "S1 • E6", "HDR", Color(0xFF2B2835)),
-                MediaCard("Northline", "1h 18 min left", "ATMOS", Color(0xFF1E3030)),
-                MediaCard("The Archive", "32 min left", "DV", Color(0xFF30282A))
-            )
-        )
-    }
 
     var rows by remember {
         mutableStateOf(
             listOf(
-                continueWatching,
+                MediaRow("Continue Watching", continueWatchingItems),
                 MediaRow("Trending Movies", emptyList()),
                 MediaRow("Popular Movies", emptyList()),
                 MediaRow("Trending TV Shows", emptyList()),
@@ -189,7 +220,7 @@ private fun ThamerHomeCinemaApp() {
             }.getOrDefault(emptyList())
 
             rows = listOf(
-                continueWatching,
+                MediaRow("Continue Watching", continueWatchingItems),
                 MediaRow("Trending Movies", trending),
                 MediaRow("Popular Movies", popular),
                 MediaRow("Trending TV Shows", tv),
@@ -214,56 +245,34 @@ private fun ThamerHomeCinemaApp() {
         }
     }
 
-    LaunchedEffect(searchQuery) {
-        val query = searchQuery.trim()
-        if (query.length < 2) {
-            searchResults = emptyList()
-        } else {
-            delay(350)
-            searchResults = TmdbService
-                .searchMulti(BuildConfig.TMDB_READ_TOKEN, query)
-                .map { it.toMediaCard() }
+    LaunchedEffect(continueWatchingItems) {
+        rows = rows.map {
+            if (it.title == "Continue Watching") {
+                MediaRow("Continue Watching", continueWatchingItems)
+            } else {
+                it
+            }
         }
     }
 
-    /*
-        Legacy sample rows kept below only as reference during early prototyping.
-    */
-    val sampleRows = remember {
-        listOf(
-            MediaRow(
-                "Continue Watching",
-                listOf(
-                    MediaCard("The Last Horizon", "47 min left", "4K", Color(0xFF24313A)),
-                    MediaCard("Black Signal", "S1 • E6", "HDR", Color(0xFF2B2835)),
-                    MediaCard("Northline", "1h 18 min left", "ATMOS", Color(0xFF1E3030)),
-                    MediaCard("The Archive", "32 min left", "DV", Color(0xFF30282A))
-                )
-            ),
-            MediaRow(
-                "Trending Movies",
-                listOf(
-                    MediaCard("Silent Orbit", "2026 • 2h 08m", "DV", Color(0xFF2A303B)),
-                    MediaCard("The Crossing", "2025 • 1h 54m", "4K", Color(0xFF31302A)),
-                    MediaCard("Atlas Night", "2026 • 2h 16m", "HDR", Color(0xFF252D37)),
-                    MediaCard("Afterlight", "2025 • 1h 47m", "4K", Color(0xFF342B2B)),
-                    MediaCard("Cold Meridian", "2024 • 2h 01m", "ATMOS", Color(0xFF253431))
-                )
-            ),
-            MediaRow(
-                "TV Shows",
-                listOf(
-                    MediaCard("Seven Rooms", "Drama • 8 Episodes", "4K", Color(0xFF2C2F38)),
-                    MediaCard("The Fourth City", "Thriller • 10 Episodes", "HDR", Color(0xFF27343A)),
-                    MediaCard("Signal House", "Mystery • 6 Episodes", "DV", Color(0xFF302A36)),
-                    MediaCard("Zero Hour", "Action • 12 Episodes", "ATMOS", Color(0xFF303029)),
-                    MediaCard("Nocturne", "Drama • 7 Episodes", "4K", Color(0xFF2D2830))
-                )
-            )
-        )
+    LaunchedEffect(searchQuery) {
+        val query = searchQuery.trim()
+        if (query.length < 2) {
+            searchLoading = false
+            searchResults = emptyList()
+        } else {
+            searchLoading = true
+            delay(350)
+            searchResults = runCatching {
+                TmdbService
+                    .searchMulti(BuildConfig.TMDB_READ_TOKEN, query)
+                    .map { it.toMediaCard() }
+            }.getOrDefault(emptyList())
+            searchLoading = false
+        }
     }
 
-    BackHandler(enabled = selectedMedia != null) {
+    BackHandler(enabled = selectedMedia != null && trailerPlayback == null && moviePlayback == null) {
         selectedMedia = null
     }
 
@@ -278,7 +287,25 @@ private fun ThamerHomeCinemaApp() {
                 )
             )
     ) {
-        if (selectedMedia != null) {
+        when {
+            trailerPlayback != null -> {
+                val (title, url) = trailerPlayback!!
+                InternalTrailerScreen(
+                    title = title,
+                    trailerUrl = url,
+                    onBack = { trailerPlayback = null }
+                )
+            }
+
+            moviePlayback != null -> {
+                val current = moviePlayback!!
+                PlaybackShellScreen(
+                    title = current.title,
+                    onBack = { moviePlayback = null }
+                )
+            }
+
+            selectedMedia != null -> {
             val currentMedia = selectedMedia!!
             val isInMyList = myList.any {
                 (it.tmdbId != null && it.tmdbId == currentMedia.tmdbId && it.mediaType == currentMedia.mediaType) ||
@@ -287,6 +314,19 @@ private fun ThamerHomeCinemaApp() {
             MovieDetailsScreen(
                 media = currentMedia,
                 isInMyList = isInMyList,
+                onPlay = {
+                    moviePlayback = currentMedia
+                    AppStorage.upsertContinueWatching(
+                        context,
+                        currentMedia.toStoredMedia(progressPercent = 1)
+                    )
+                    continueWatchingItems = AppStorage
+                        .loadContinueWatching(context)
+                        .map { it.toMediaCard() }
+                },
+                onPlayTrailer = { url ->
+                    trailerPlayback = currentMedia.title to url
+                },
                 onToggleMyList = {
                     myList = if (isInMyList) {
                         myList.filterNot {
@@ -296,10 +336,11 @@ private fun ThamerHomeCinemaApp() {
                     } else {
                         myList + currentMedia
                     }
+                    AppStorage.saveMyList(context, myList.map { it.toStoredMedia() })
                 },
                 onBack = { selectedMedia = null }
             )
-        } else {
+            else -> {
             Row(Modifier.fillMaxSize()) {
                 NavigationRail(
                     selected = selectedDestination,
@@ -373,11 +414,19 @@ private fun ThamerHomeCinemaApp() {
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
                                 results = searchResults,
+                                loading = searchLoading,
                                 onMediaClick = { selectedMedia = it }
                             )
                         }
 
-                        Destination.Settings -> PlaceholderScreen(selectedDestination)
+                        Destination.Settings -> SettingsScreen(
+                            continueCount = continueWatchingItems.size,
+                            myListCount = myList.size,
+                            onClearContinueWatching = {
+                                AppStorage.clearContinueWatching(context)
+                                continueWatchingItems = emptyList()
+                            }
+                        )
                     }
                 }
             }
@@ -687,10 +736,11 @@ private fun PosterCard(
 private fun MovieDetailsScreen(
     media: MediaCard,
     isInMyList: Boolean,
+    onPlay: () -> Unit,
+    onPlayTrailer: (String) -> Unit,
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
     var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
     var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
@@ -849,20 +899,11 @@ private fun MovieDetailsScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = media.genres,
-                    fontSize = 15.sp,
-                    color = CinemaSilver
-                )
-                omdbRatings?.rated?.let {
-                    Text(
-                        text = it,
-                        fontSize = 15.sp,
-                        color = CinemaMuted
-                    )
-                }
-            }
+            Text(
+                text = media.genres,
+                fontSize = 15.sp,
+                color = CinemaSilver
+            )
 
             Spacer(Modifier.height(22.dp))
 
@@ -880,20 +921,14 @@ private fun MovieDetailsScreen(
                 DetailsButton(
                     label = "Play",
                     emphasized = true,
-                    onClick = { }
+                    onClick = onPlay
                 )
                 DetailsButton(
                     label = if (trailerLoading) "Trailer..." else "Trailer",
                     emphasized = false,
                     enabled = trailerUrl != null && !trailerLoading,
                     onClick = {
-                        trailerUrl?.let { url ->
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                )
-                            }
-                        }
+                        trailerUrl?.let(onPlayTrailer)
                     }
                 )
                 DetailsButton(
@@ -993,6 +1028,7 @@ private fun SearchScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     results: List<MediaCard>,
+    loading: Boolean,
     onMediaClick: (MediaCard) -> Unit
 ) {
     Column(
@@ -1047,9 +1083,15 @@ private fun SearchScreen(
                 fontSize = 14.sp,
                 color = CinemaMuted
             )
+        } else if (loading) {
+            Text(
+                text = "Searching...",
+                fontSize = 14.sp,
+                color = CinemaMuted
+            )
         } else if (results.isEmpty()) {
             Text(
-                text = "No results yet.",
+                text = "No matching movies or TV shows.",
                 fontSize = 14.sp,
                 color = CinemaMuted
             )
@@ -1085,26 +1127,65 @@ private fun EmptyMyListScreen() {
 }
 
 @Composable
-private fun PlaceholderScreen(destination: Destination) {
-    Box(
+private fun SettingsScreen(
+    continueCount: Int,
+    myListCount: Int,
+    onClearContinueWatching: () -> Unit
+) {
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 28.dp),
-        contentAlignment = Alignment.TopStart
+            .padding(top = 10.dp)
     ) {
-        Column {
-            Text(
-                text = destination.label,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "This section is prepared for the next development phase.",
-                fontSize = 15.sp,
-                color = CinemaMuted
-            )
-        }
+        Text(
+            text = "Settings",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            text = "Library",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "My List: $myListCount titles",
+            fontSize = 14.sp,
+            color = CinemaMuted
+        )
+        Text(
+            text = "Continue Watching: $continueCount titles",
+            fontSize = 14.sp,
+            color = CinemaMuted
+        )
+
+        Spacer(Modifier.height(22.dp))
+
+        DetailsButton(
+            label = "Clear Continue Watching",
+            emphasized = false,
+            enabled = continueCount > 0,
+            onClick = onClearContinueWatching
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        Text(
+            text = "Playback",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaWhite
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Internal trailers are enabled. Full movie playback requires a legal playback provider or direct media source.",
+            fontSize = 14.sp,
+            color = CinemaMuted,
+            modifier = Modifier.width(650.dp)
+        )
     }
 }
