@@ -791,10 +791,7 @@ private fun RailItem(
                     else -> Color.Transparent
                 }
             )
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocus()
-            }
+            .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
                 if (
                     event.type == KeyEventType.KeyUp &&
@@ -992,7 +989,10 @@ private fun PosterCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
             .onKeyEvent { event ->
                 if (
                     event.type == KeyEventType.KeyUp &&
