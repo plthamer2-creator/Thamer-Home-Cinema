@@ -44,6 +44,7 @@ fun RealDebridSettingsSection() {
     var deviceCode by remember { mutableStateOf<RealDebridDeviceCode?>(null) }
     var user by remember { mutableStateOf<RealDebridUser?>(null) }
     var summary by remember { mutableStateOf<RealDebridLibrarySummary?>(null) }
+    var libraryItems by remember { mutableStateOf<List<RealDebridLibraryItem>>(emptyList()) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -61,6 +62,7 @@ fun RealDebridSettingsSection() {
 
         user = RealDebridService.user(active)
         summary = RealDebridService.librarySummary(active)
+        libraryItems = RealDebridService.libraryItems(active)
     }
 
     Column(modifier = Modifier.width(760.dp)) {
@@ -180,6 +182,28 @@ fun RealDebridSettingsSection() {
                 )
             }
 
+            if (libraryItems.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Recent Real-Debrid library",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+                Spacer(Modifier.height(6.dp))
+
+                libraryItems.take(5).forEach { item ->
+                    Text(
+                        text = item.type + " · " + item.title +
+                            (item.status?.let { " · " + it } ?: ""),
+                        fontSize = 11.sp,
+                        color = CinemaMuted,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(3.dp))
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
 
             RdButton(
@@ -188,6 +212,7 @@ fun RealDebridSettingsSection() {
                     session = null
                     user = null
                     summary = null
+                    libraryItems = emptyList()
                     AppStorage.saveRealDebridSession(context, null)
                     status = "Real-Debrid disconnected."
                 }
