@@ -31,6 +31,17 @@ data class TmdbMedia(
     val rating: Double
 )
 
+data class TmdbWatchProvider(
+    val name: String,
+    val type: String,
+    val logoUrl: String?
+)
+
+data class TmdbWatchProviders(
+    val link: String?,
+    val providers: List<TmdbWatchProvider>
+)
+
 object TmdbService {
     private const val BASE_URL = "https://api.themoviedb.org/3"
     private const val IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
@@ -108,6 +119,68 @@ object TmdbService {
                 JSONObject(body)
                     .optString("imdb_id")
                     .takeIf { it.isNotBlank() && it != "null" }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun watchProviders(
+        token: String,
+        mediaType: String,
+        id: Int,
+        region: String = "SA"
+    ): TmdbWatchProviders? = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        if (normalizedToken.isBlank()) return@withContext null
+
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "?api_key=$normalizedToken" else ""
+
+        val requestBuilder = Request.Builder()
+            .url("$BASE_URL/$mediaType/$id/watch/providers$authQuery")
+            .header("accept", "application/json")
+
+        if (!isV3ApiKey) {
+            requestBuilder.header("Authorization", "Bearer $normalizedToken")
+        }
+
+        return@withContext try {
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string().orEmpty()
+                val root = JSONObject(body)
+                val regionJson = root.optJSONObject("results")?.optJSONObject(region)
+                    ?: return@use TmdbWatchProviders(null, emptyList())
+
+                val output = mutableListOf<TmdbWatchProvider>()
+
+                fun readBucket(key: String, label: String) {
+                    val array = regionJson.optJSONArray(key) ?: return
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val name = item.optString("provider_name").takeIf { it.isNotBlank() } ?: continue
+                        val logoPath = item.optString("logo_path").takeIf { it.isNotBlank() && it != "null" }
+                        output.add(
+                            TmdbWatchProvider(
+                                name = name,
+                                type = label,
+                                logoUrl = logoPath?.let { IMAGE_BASE + it }
+                            )
+                        )
+                    }
+                }
+
+                readBucket("flatrate", "Stream")
+                readBucket("free", "Free")
+                readBucket("ads", "Ads")
+                readBucket("rent", "Rent")
+                readBucket("buy", "Buy")
+
+                TmdbWatchProviders(
+                    link = regionJson.optString("link").takeIf { it.isNotBlank() },
+                    providers = output.distinctBy { it.name + "|" + it.type }.take(8)
+                )
             }
         } catch (_: Exception) {
             null
