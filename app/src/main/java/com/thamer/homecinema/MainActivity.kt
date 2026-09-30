@@ -747,6 +747,7 @@ private fun MovieDetailsScreen(
     var trailerUrl by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var trailerLoading by remember(media.tmdbId, media.mediaType) { mutableStateOf(media.tmdbId != null) }
     var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
+    var watchProviders by remember(media.tmdbId, media.mediaType) { mutableStateOf<TmdbWatchProviders?>(null) }
 
     LaunchedEffect(media.tmdbId, media.mediaType) {
         val id = media.tmdbId
@@ -760,6 +761,17 @@ private fun MovieDetailsScreen(
             null
         }
         trailerLoading = false
+    }
+
+    LaunchedEffect(media.tmdbId, media.mediaType) {
+        watchProviders = media.tmdbId?.let { id ->
+            TmdbService.watchProviders(
+                token = BuildConfig.TMDB_READ_TOKEN,
+                mediaType = media.mediaType,
+                id = id,
+                region = "SA"
+            )
+        }
     }
 
     LaunchedEffect(media.tmdbId, media.title, media.year, media.mediaType) {
@@ -908,7 +920,55 @@ private fun MovieDetailsScreen(
                 color = CinemaSilver
             )
 
-            Spacer(Modifier.height(22.dp))
+            omdbRatings?.director?.let { director ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Director: $director",
+                    fontSize = 13.sp,
+                    color = CinemaMuted
+                )
+            }
+
+            omdbRatings?.actors?.let { actors ->
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = "Cast: $actors",
+                    fontSize = 13.sp,
+                    color = CinemaMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(650.dp)
+                )
+            }
+
+            watchProviders?.providers?.takeIf { it.isNotEmpty() }?.let { providers ->
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Available in Saudi Arabia",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaSilver
+                )
+                Spacer(Modifier.height(7.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    providers.take(5).forEach { provider ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xB31B222A))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "${provider.name} · ${provider.type}",
+                                fontSize = 10.sp,
+                                color = CinemaSilver
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
 
             Text(
                 text = media.overview,
