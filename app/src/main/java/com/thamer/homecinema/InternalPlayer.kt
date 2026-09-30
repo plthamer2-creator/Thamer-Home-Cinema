@@ -126,6 +126,7 @@ fun SourceSelectionScreen(
     imdbId: String?,
     providers: TmdbWatchProviders?,
     startPositionMs: Long = 0L,
+    autoPlayBestSource: Boolean = false,
     nextEpisodeLabel: String? = null,
     onNextEpisode: (() -> Unit)? = null,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
@@ -180,6 +181,12 @@ fun SourceSelectionScreen(
                 .take(20)
 
             addonLoading = false
+        }
+    }
+
+    LaunchedEffect(addonStreams, autoPlayBestSource) {
+        if (autoPlayBestSource && directPlayback == null && addonStreams.isNotEmpty()) {
+            directPlayback = addonStreams.first()
         }
     }
 
