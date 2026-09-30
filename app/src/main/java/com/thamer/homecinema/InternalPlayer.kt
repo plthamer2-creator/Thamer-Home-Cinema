@@ -32,12 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
 import com.thamer.homecinema.ui.theme.CinemaBlack
 import com.thamer.homecinema.ui.theme.CinemaMuted
 import com.thamer.homecinema.ui.theme.CinemaSilver
@@ -113,6 +116,7 @@ fun InternalTrailerScreen(
 @Composable
 fun SourceSelectionScreen(
     title: String,
+    backdropUrl: String?,
     mediaType: String,
     imdbId: String?,
     providers: TmdbWatchProviders?,
@@ -160,12 +164,46 @@ fun SourceSelectionScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(CinemaBlack)
-            .padding(64.dp)
     ) {
+        if (backdropUrl != null) {
+            AsyncImage(
+                model = backdropUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color(0xFA07090C),
+                        0.48f to Color(0xE607090C),
+                        0.74f to Color(0x9907090C),
+                        1f to Color(0x6607090C)
+                    )
+                )
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x14000000),
+                        0.70f to Color(0x26000000),
+                        1f to Color(0x8F000000)
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.CenterStart)
+                .padding(horizontal = 64.dp, vertical = 52.dp)
         ) {
             Text(
                 text = title,
