@@ -1246,60 +1246,221 @@ private fun SettingsScreen(
     myListCount: Int,
     onClearContinueWatching: () -> Unit
 ) {
-    Column(
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var addonUrl by remember { mutableStateOf("") }
+    var installedAddons by remember { mutableStateOf(AppStorage.loadAddons(context)) }
+    var addonStatus by remember { mutableStateOf<String?>(null) }
+    var addonBusy by remember { mutableStateOf(false) }
+
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 10.dp)
+            .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "Settings",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CinemaWhite
-        )
-        Spacer(Modifier.height(18.dp))
+        item {
+            Text(
+                text = "Settings",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.height(18.dp))
 
-        Text(
-            text = "Library",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CinemaWhite
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "My List: $myListCount titles",
-            fontSize = 14.sp,
-            color = CinemaMuted
-        )
-        Text(
-            text = "Continue Watching: $continueCount titles",
-            fontSize = 14.sp,
-            color = CinemaMuted
-        )
+            Text(
+                text = "Library",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "My List: $myListCount titles",
+                fontSize = 14.sp,
+                color = CinemaMuted
+            )
+            Text(
+                text = "Continue Watching: $continueCount titles",
+                fontSize = 14.sp,
+                color = CinemaMuted
+            )
 
-        Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
 
-        DetailsButton(
-            label = "Clear Continue Watching",
-            emphasized = false,
-            enabled = continueCount > 0,
-            onClick = onClearContinueWatching
-        )
+            DetailsButton(
+                label = "Clear Continue Watching",
+                emphasized = false,
+                enabled = continueCount > 0,
+                onClick = onClearContinueWatching
+            )
 
-        Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(28.dp))
 
-        Text(
-            text = "Playback",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CinemaWhite
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Internal trailers are enabled. Full movie playback requires a legal playback provider or direct media source.",
-            fontSize = 14.sp,
-            color = CinemaMuted,
-            modifier = Modifier.width(650.dp)
-        )
+            Text(
+                text = "Addons",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Install compatible addon manifests by URL. Only direct HTTP/HTTPS stream results are accepted by the player.",
+                fontSize = 13.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(760.dp)
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(760.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF171D24))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = addonUrl,
+                    onValueChange = {
+                        addonUrl = it
+                        addonStatus = null
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = CinemaWhite,
+                        fontSize = 15.sp
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (addonUrl.isBlank()) {
+                            Text(
+                                text = "https://example.com/manifest.json",
+                                fontSize = 15.sp,
+                                color = CinemaMuted
+                            )
+                        }
+                        inner()
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            DetailsButton(
+                label = if (addonBusy) "Installing..." else "Install Addon",
+                emphasized = true,
+                enabled = !addonBusy && addonUrl.isNotBlank(),
+                onClick = {
+                    val requestedUrl = addonUrl.trim()
+                    addonBusy = true
+                    addonStatus = "Checking manifest..."
+
+                    scope.launch {
+                        val addon = AddonService.loadManifest(requestedUrl)
+                        if (addon == null) {
+                            addonStatus = "Could not load a compatible manifest."
+                        } else if ("stream" !in addon.resources) {
+                            addonStatus = "The addon loaded, but it does not expose a stream resource."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonUrl = ""
+                            addonStatus = "Installed: ${addon.name} ${addon.version}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            addonStatus?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = it,
+                    fontSize = 13.sp,
+                    color = CinemaMuted
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            if (installedAddons.isEmpty()) {
+                Text(
+                    text = "No addons installed.",
+                    fontSize = 14.sp,
+                    color = CinemaMuted
+                )
+            } else {
+                Text(
+                    text = "Installed addons",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaSilver
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                installedAddons.forEach { addon ->
+                    Row(
+                        modifier = Modifier
+                            .width(760.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF12181E))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = addon.name,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CinemaWhite
+                            )
+                            Text(
+                                text = "v${addon.version} · ${addon.types.joinToString()} · ${addon.resources.joinToString()}",
+                                fontSize = 11.sp,
+                                color = CinemaMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        DetailsButton(
+                            label = "Remove",
+                            emphasized = false,
+                            onClick = {
+                                installedAddons = installedAddons.filterNot { it.id == addon.id }
+                                AppStorage.saveAddons(context, installedAddons)
+                                addonStatus = "Removed: ${addon.name}"
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            Text(
+                text = "Playback",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Internal trailers and Media3 playback are enabled. Addon streams play inside the app when they provide a direct HTTP/HTTPS media URL.",
+                fontSize = 14.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(760.dp)
+            )
+
+            Spacer(Modifier.height(50.dp))
+        }
     }
 }
