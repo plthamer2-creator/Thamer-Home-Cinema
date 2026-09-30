@@ -113,10 +113,47 @@ fun InternalTrailerScreen(
 @Composable
 fun SourceSelectionScreen(
     title: String,
+    mediaType: String,
+    imdbId: String?,
     providers: TmdbWatchProviders?,
+    startPositionMs: Long = 0L,
+    onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val installedAddons = remember { AppStorage.loadAddons(context) }
+    var addonStreams by remember(imdbId, mediaType) { mutableStateOf<List<AddonStream>>(emptyList()) }
+    var addonLoading by remember(imdbId, mediaType) { mutableStateOf(false) }
+    var directPlayback by remember { mutableStateOf<AddonStream?>(null) }
+
+    LaunchedEffect(imdbId, mediaType, installedAddons) {
+        val externalId = imdbId
+        if (externalId.isNullOrBlank() || installedAddons.isEmpty()) {
+            addonStreams = emptyList()
+            addonLoading = false
+        } else {
+            addonLoading = true
+            addonStreams = buildList {
+                installedAddons.forEach { addon ->
+                    addAll(AddonService.fetchStreams(addon, mediaType, externalId))
+                }
+            }.distinctBy { it.url }.take(12)
+            addonLoading = false
+        }
+    }
+
+    if (directPlayback != null) {
+        val stream = directPlayback!!
+        Media3PlayerScreen(
+            title = title,
+            mediaUrl = stream.url,
+            startPositionMs = startPositionMs,
+            onProgress = onProgress,
+            onBack = { directPlayback = null }
+        )
+        return
+    }
+
     BackHandler(onBack = onBack)
 
     Box(
@@ -137,20 +174,68 @@ fun SourceSelectionScreen(
                 color = CinemaWhite
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "Choose a legal playback source",
+                text = "Choose a playback source",
                 fontSize = 16.sp,
                 color = CinemaMuted
             )
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
+
+            if (addonLoading) {
+                Text(
+                    text = "Checking installed addons...",
+                    fontSize = 14.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(12.dp))
+            } else if (addonStreams.isNotEmpty()) {
+                Text(
+                    text = "Addon sources",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+                Spacer(Modifier.height(10.dp))
+
+                addonStreams.take(5).forEach { stream ->
+                    TvActionButton(
+                        label = "${stream.addonName} · ${stream.name} · ${stream.title}",
+                        emphasized = addonStreams.firstOrNull() == stream,
+                        onClick = { directPlayback = stream }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                Spacer(Modifier.height(14.dp))
+            } else if (installedAddons.isNotEmpty()) {
+                Text(
+                    text = if (imdbId.isNullOrBlank()) {
+                        "No external ID is available for addon lookup."
+                    } else {
+                        "Installed addons did not return a direct playable stream."
+                    },
+                    fontSize = 13.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+
+            Text(
+                text = "Streaming services in Saudi Arabia",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+
+            Spacer(Modifier.height(10.dp))
 
             if (providers?.providers.isNullOrEmpty()) {
                 Text(
                     text = "No streaming provider is currently listed for Saudi Arabia.",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     color = CinemaMuted
                 )
             } else {
@@ -172,30 +257,28 @@ fun SourceSelectionScreen(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
 
             providers?.link?.let { link ->
                 TvActionButton(
                     label = "Open watch options",
-                    emphasized = true,
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
                         }
                     }
                 )
+                Spacer(Modifier.height(18.dp))
             }
 
-            Spacer(Modifier.height(22.dp))
-
-            Text(
-                text = "Media3 / ExoPlayer is ready for direct HLS, DASH or MP4 playback when a licensed stream URL is connected.",
-                fontSize = 13.sp,
-                color = CinemaMuted,
-                modifier = Modifier.width(760.dp)
-            )
-
-            Spacer(Modifier.height(28.dp))
+            if (installedAddons.isEmpty()) {
+                Text(
+                    text = "No addons installed. Add a compatible manifest URL from Settings → Addons.",
+                    fontSize = 13.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(18.dp))
+            }
 
             TvActionButton(
                 label = "Back",
