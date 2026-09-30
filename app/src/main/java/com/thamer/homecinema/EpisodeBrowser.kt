@@ -56,6 +56,9 @@ fun EpisodeBrowserScreen(
             .filter { it.tmdbId == tvId && it.mediaType == "tv" }
             .associateBy { (it.seasonNumber ?: -1) to (it.episodeNumber ?: -1) }
     }
+    val watchedEpisodes = remember(tvId) {
+        WatchHistoryStorage.watchedForSeries(context, tvId)
+    }
 
     var seasons by remember(tvId) { mutableStateOf<List<TmdbSeason>>(emptyList()) }
     var selectedSeason by remember(tvId) { mutableStateOf<TmdbSeason?>(null) }
@@ -159,6 +162,7 @@ fun EpisodeBrowserScreen(
                             progressPercent = savedProgress[
                                 (selectedSeason?.seasonNumber ?: 1) to episode.episodeNumber
                             ]?.progressPercent ?: 0,
+                            watched = ((selectedSeason?.seasonNumber ?: 1) to episode.episodeNumber) in watchedEpisodes,
                             onClick = {
                                 onEpisodeSelected(
                                     selectedSeason?.seasonNumber ?: 1,
@@ -210,6 +214,7 @@ private fun EpisodeRow(
     seasonNumber: Int,
     episode: TmdbEpisode,
     progressPercent: Int,
+    watched: Boolean,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -267,7 +272,15 @@ private fun EpisodeRow(
                 )
             }
 
-            if (progressPercent > 0) {
+            if (watched) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "✓ Watched",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (focused) Color(0xFF313841) else CinemaSilver
+                )
+            } else if (progressPercent > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Resume $progressPercent%",
