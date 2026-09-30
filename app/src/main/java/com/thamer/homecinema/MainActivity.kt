@@ -161,6 +161,7 @@ private fun StoredMedia.toMediaCard(): MediaCard {
             progressPercent > 0 && seasonNumber != null && episodeNumber != null ->
                 "Resume • S" + seasonNumber.toString().padStart(2, '0') +
                     "E" + episodeNumber.toString().padStart(2, '0') +
+                    (episodeTitle?.let { " · $it" } ?: "") +
                     " • $progressPercent%"
             progressPercent > 0 -> "Resume • $progressPercent%"
             else -> meta
