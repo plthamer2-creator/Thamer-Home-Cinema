@@ -36,6 +36,14 @@ data class RealDebridLibrarySummary(
     val torrents: Int
 )
 
+data class RealDebridLibraryItem(
+    val id: String,
+    val title: String,
+    val type: String,
+    val status: String?,
+    val directUrl: String?
+)
+
 object RealDebridService {
     private const val OAUTH_BASE = "https://api.real-debrid.com/oauth/v2"
     private const val API_BASE = "https://api.real-debrid.com/rest/1.0"
@@ -183,6 +191,52 @@ object RealDebridService {
                 torrents = torrentsBody?.let { runCatching { JSONArray(it).length() }.getOrDefault(0) } ?: 0
             )
         }
+
+    suspend fun libraryItems(
+        session: RealDebridSession,
+        limit: Int = 8
+    ): List<RealDebridLibraryItem> = withContext(Dispatchers.IO) {
+        val output = mutableListOf<RealDebridLibraryItem>()
+
+        authedGet(session.accessToken, "$API_BASE/downloads?limit=$limit")?.let { body ->
+            runCatching {
+                val array = JSONArray(body)
+                for (i in 0 until minOf(array.length(), limit)) {
+                    val item = array.optJSONObject(i) ?: continue
+                    output.add(
+                        RealDebridLibraryItem(
+                            id = item.optString("id"),
+                            title = item.optString("filename").ifBlank { "Download" },
+                            type = "Download",
+                            status = null,
+                            directUrl = item.optString("download")
+                                .takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                        )
+                    )
+                }
+            }
+        }
+
+        authedGet(session.accessToken, "$API_BASE/torrents?limit=$limit")?.let { body ->
+            runCatching {
+                val array = JSONArray(body)
+                for (i in 0 until minOf(array.length(), limit)) {
+                    val item = array.optJSONObject(i) ?: continue
+                    output.add(
+                        RealDebridLibraryItem(
+                            id = item.optString("id"),
+                            title = item.optString("filename").ifBlank { "Torrent" },
+                            type = "Torrent",
+                            status = item.optString("status").takeIf { it.isNotBlank() },
+                            directUrl = null
+                        )
+                    )
+                }
+            }
+        }
+
+        output.take(limit)
+    }
 
     private fun authedGet(token: String, url: String): String? {
         val request = Request.Builder()
