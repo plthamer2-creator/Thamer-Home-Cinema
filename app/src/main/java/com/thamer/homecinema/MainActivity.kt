@@ -489,9 +489,9 @@ private fun ThamerHomeCinemaApp() {
 
                                     WatchHistoryStorage.markWatched(
                                         context = context,
-                                        tmdbId = current.tmdbId,
-                                        seasonNumber = request.seasonNumber,
-                                        episodeNumber = request.episodeNumber
+                                        tmdbId = current.tmdbId!!,
+                                        seasonNumber = request.seasonNumber!!,
+                                        episodeNumber = request.episodeNumber!!
                                     )
 
                                     val completedItem = current.toStoredMedia(
@@ -509,9 +509,9 @@ private fun ThamerHomeCinemaApp() {
                                     scope.launch {
                                         val next = TvMetadataService.nextEpisode(
                                             token = BuildConfig.TMDB_READ_TOKEN,
-                                            tvId = current.tmdbId,
-                                            seasonNumber = request.seasonNumber,
-                                            episodeNumber = request.episodeNumber
+                                            tvId = current.tmdbId!!,
+                                            seasonNumber = request.seasonNumber!!,
+                                            episodeNumber = request.episodeNumber!!
                                         )
 
                                         if (next != null) {
