@@ -131,7 +131,9 @@ object AppStorage {
     }
 
     private fun setToJsonArray(values: Set<String>): JSONArray =
-        JSONArray().apply { values.forEach(::put) }
+        JSONArray().apply {
+            values.forEach { value -> put(value) }
+        }
 
     private fun sameMedia(a: StoredMedia, b: StoredMedia): Boolean =
         if (a.tmdbId != null && b.tmdbId != null) {
