@@ -111,7 +111,10 @@ private data class MediaRow(
 private data class PlaybackRequest(
     val media: MediaCard,
     val providers: TmdbWatchProviders?,
-    val imdbId: String?
+    val imdbId: String?,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null
 )
 
 private fun MediaCard.toStoredMedia(
@@ -183,6 +186,7 @@ private fun ThamerHomeCinemaApp() {
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
     var trailerPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var episodeBrowser by remember { mutableStateOf<PlaybackRequest?>(null) }
     var moviePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var myList by remember {
         mutableStateOf(AppStorage.loadMyList(context).map { it.toMediaCard() })
@@ -286,7 +290,12 @@ private fun ThamerHomeCinemaApp() {
         }
     }
 
-    BackHandler(enabled = selectedMedia != null && trailerPlayback == null && moviePlayback == null) {
+    BackHandler(
+        enabled = selectedMedia != null &&
+            trailerPlayback == null &&
+            episodeBrowser == null &&
+            moviePlayback == null
+    ) {
         selectedMedia = null
     }
 
@@ -311,6 +320,31 @@ private fun ThamerHomeCinemaApp() {
                 )
             }
 
+            episodeBrowser != null -> {
+                val request = episodeBrowser!!
+                val current = request.media
+                val tvId = current.tmdbId
+
+                if (tvId != null) {
+                    EpisodeBrowserScreen(
+                        seriesTitle = current.title,
+                        backdropUrl = current.backdropUrl,
+                        tvId = tvId,
+                        onEpisodeSelected = { seasonNumber, episode ->
+                            episodeBrowser = null
+                            moviePlayback = request.copy(
+                                seasonNumber = seasonNumber,
+                                episodeNumber = episode.episodeNumber,
+                                episodeTitle = episode.name
+                            )
+                        },
+                        onBack = { episodeBrowser = null }
+                    )
+                } else {
+                    episodeBrowser = null
+                }
+            }
+
             moviePlayback != null -> {
                 val request = moviePlayback!!
                 val current = request.media
@@ -321,11 +355,33 @@ private fun ThamerHomeCinemaApp() {
                     title = current.title
                 )
 
+                val playbackTitle = if (
+                    request.seasonNumber != null && request.episodeNumber != null
+                ) {
+                    current.title + " · S" +
+                        request.seasonNumber.toString().padStart(2, '0') +
+                        "E" + request.episodeNumber.toString().padStart(2, '0') +
+                        (request.episodeTitle?.let { " · $it" } ?: "")
+                } else {
+                    current.title
+                }
+
+                val addonContentId = if (
+                    current.mediaType == "tv" &&
+                    request.imdbId != null &&
+                    request.seasonNumber != null &&
+                    request.episodeNumber != null
+                ) {
+                    request.imdbId + ":" + request.seasonNumber + ":" + request.episodeNumber
+                } else {
+                    request.imdbId
+                }
+
                 SourceSelectionScreen(
-                    title = current.title,
+                    title = playbackTitle,
                     backdropUrl = current.backdropUrl,
                     mediaType = current.mediaType,
-                    imdbId = request.imdbId,
+                    imdbId = addonContentId,
                     providers = request.providers,
                     startPositionMs = savedProgress?.positionMs ?: 0L,
                     onProgress = { positionMs, durationMs ->
@@ -369,11 +425,16 @@ private fun ThamerHomeCinemaApp() {
                 media = currentMedia,
                 isInMyList = isInMyList,
                 onPlay = { providers, imdbId ->
-                    moviePlayback = PlaybackRequest(
+                    val request = PlaybackRequest(
                         media = currentMedia,
                         providers = providers,
                         imdbId = imdbId
                     )
+                    if (currentMedia.mediaType == "tv") {
+                        episodeBrowser = request
+                    } else {
+                        moviePlayback = request
+                    }
                 },
                 onPlayTrailer = { url ->
                     trailerPlayback = currentMedia.title to url
