@@ -58,7 +58,7 @@ fun EpisodeBrowserScreen(
 
     LaunchedEffect(tvId) {
         loadingSeasons = true
-        seasons = TmdbService.tvSeasons(BuildConfig.TMDB_READ_TOKEN, tvId)
+        seasons = TvMetadataService.seasons(BuildConfig.TMDB_READ_TOKEN, tvId)
         selectedSeason = seasons.firstOrNull { it.seasonNumber > 0 } ?: seasons.firstOrNull()
         loadingSeasons = false
     }
@@ -66,7 +66,7 @@ fun EpisodeBrowserScreen(
     LaunchedEffect(selectedSeason?.seasonNumber) {
         val season = selectedSeason ?: return@LaunchedEffect
         loadingEpisodes = true
-        episodes = TmdbService.tvEpisodes(
+        episodes = TvMetadataService.episodes(
             BuildConfig.TMDB_READ_TOKEN,
             tvId,
             season.seasonNumber
