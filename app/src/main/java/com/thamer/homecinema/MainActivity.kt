@@ -435,6 +435,7 @@ private fun ThamerHomeCinemaApp() {
         }
     }
 }
+}
 
 @Composable
 private fun NavigationRail(
