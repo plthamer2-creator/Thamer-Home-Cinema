@@ -69,6 +69,29 @@ fun InlineTrailerPreview(
 ) {
     val key = youtubeKey(trailerUrl) ?: return
 
+    val html = remember(key) {
+        """
+        <!doctype html>
+        <html>
+          <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+              html,body{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}
+              iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+            </style>
+          </head>
+          <body>
+            <iframe
+              src="https://www.youtube.com/embed/$key?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=$key"
+              allow="autoplay; encrypted-media; picture-in-picture"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen>
+            </iframe>
+          </body>
+        </html>
+        """.trimIndent()
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -77,19 +100,31 @@ fun InlineTrailerPreview(
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
+                settings.loadsImagesAutomatically = true
+                settings.userAgentString =
+                    "Mozilla/5.0 (Linux; Android 14; Android TV) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
-                loadUrl(
-                    "https://www.youtube.com/embed/$key" +
-                        "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
+                tag = key
+                loadDataWithBaseURL(
+                    "https://www.youtube.com/",
+                    html,
+                    "text/html",
+                    "UTF-8",
+                    null
                 )
             }
         },
         update = { webView ->
-            if (webView.url?.contains("/embed/$key") != true) {
-                webView.loadUrl(
-                    "https://www.youtube.com/embed/$key" +
-                        "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
+            if (webView.tag != key) {
+                webView.tag = key
+                webView.loadDataWithBaseURL(
+                    "https://www.youtube.com/",
+                    html,
+                    "text/html",
+                    "UTF-8",
+                    null
                 )
             }
         }
@@ -573,7 +608,7 @@ fun Media3PlayerScreen(
                     onNextEpisode != null &&
                     !autoNextCancelled &&
                     watchedRatio >= 0.80 &&
-                    remaining in 1..90_000
+                    remaining in 1..20_000
                 ) {
                     nearEndPrompt = true
                 }
