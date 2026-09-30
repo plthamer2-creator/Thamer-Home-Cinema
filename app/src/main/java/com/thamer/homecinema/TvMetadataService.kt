@@ -114,6 +114,27 @@ object TvMetadataService {
         } ?: emptyList()
     }
 
+    suspend fun nextEpisode(
+        token: String,
+        tvId: Int,
+        seasonNumber: Int,
+        episodeNumber: Int
+    ): Pair<Int, TmdbEpisode>? {
+        val currentSeason = episodes(token, tvId, seasonNumber)
+        currentSeason.firstOrNull { it.episodeNumber > episodeNumber }?.let {
+            return seasonNumber to it
+        }
+
+        val nextSeason = seasons(token, tvId)
+            .firstOrNull { it.seasonNumber > seasonNumber && it.episodeCount > 0 }
+            ?: return null
+
+        val firstEpisode = episodes(token, tvId, nextSeason.seasonNumber).firstOrNull()
+            ?: return null
+
+        return nextSeason.seasonNumber to firstEpisode
+    }
+
     private fun fetchJson(token: String, path: String): JSONObject? {
         val normalized = token.trim().trim('"').removePrefix("Bearer ").trim()
         if (normalized.isBlank()) return null
