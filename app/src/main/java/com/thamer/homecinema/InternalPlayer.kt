@@ -86,10 +86,12 @@ fun InlineTrailerPreview(
             }
         },
         update = { webView ->
-            webView.loadUrl(
-                "https://www.youtube.com/embed/$key" +
-                    "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
-            )
+            if (webView.url?.contains("/embed/$key") != true) {
+                webView.loadUrl(
+                    "https://www.youtube.com/embed/$key" +
+                        "?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$key"
+                )
+            }
         }
     )
 }
