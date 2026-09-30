@@ -100,7 +100,11 @@ private data class MediaCard(
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
     val tmdbId: Int? = null,
-    val mediaType: String = "movie"
+    val mediaType: String = "movie",
+    val imdbId: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null
 )
 
 private data class MediaRow(
@@ -120,7 +124,11 @@ private data class PlaybackRequest(
 private fun MediaCard.toStoredMedia(
     progressPercent: Int = 0,
     positionMs: Long = 0L,
-    durationMs: Long = 0L
+    durationMs: Long = 0L,
+    imdbIdOverride: String? = imdbId,
+    seasonNumberOverride: Int? = seasonNumber,
+    episodeNumberOverride: Int? = episodeNumber,
+    episodeTitleOverride: String? = episodeTitle
 ): StoredMedia =
     StoredMedia(
         title = title,
@@ -135,6 +143,10 @@ private fun MediaCard.toStoredMedia(
         backdropUrl = backdropUrl,
         tmdbId = tmdbId,
         mediaType = mediaType,
+        imdbId = imdbIdOverride,
+        seasonNumber = seasonNumberOverride,
+        episodeNumber = episodeNumberOverride,
+        episodeTitle = episodeTitleOverride,
         progressPercent = progressPercent,
         positionMs = positionMs,
         durationMs = durationMs
@@ -144,7 +156,14 @@ private fun StoredMedia.toMediaCard(): MediaCard {
     val seed = ((tmdbId ?: title.hashCode()) * 37) and 0xFFFFFF
     return MediaCard(
         title = title,
-        meta = if (progressPercent > 0) "Resume • $progressPercent%" else meta,
+        meta = when {
+            progressPercent > 0 && seasonNumber != null && episodeNumber != null ->
+                "Resume • S" + seasonNumber.toString().padStart(2, '0') +
+                    "E" + episodeNumber.toString().padStart(2, '0') +
+                    " • $progressPercent%"
+            progressPercent > 0 -> "Resume • $progressPercent%"
+            else -> meta
+        },
         badge = badge,
         accent = Color(0xFF000000 or (seed.toLong() and 0x00FFFFFF)),
         year = year,
@@ -155,7 +174,11 @@ private fun StoredMedia.toMediaCard(): MediaCard {
         posterUrl = posterUrl,
         backdropUrl = backdropUrl,
         tmdbId = tmdbId,
-        mediaType = mediaType
+        mediaType = mediaType,
+        imdbId = imdbId,
+        seasonNumber = seasonNumber,
+        episodeNumber = episodeNumber,
+        episodeTitle = episodeTitle
     )
 }
 
@@ -183,6 +206,7 @@ private fun TmdbMedia.toMediaCard(): MediaCard {
 @Composable
 private fun ThamerHomeCinemaApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedDestination by remember { mutableStateOf(Destination.Home) }
     var selectedMedia by remember { mutableStateOf<MediaCard?>(null) }
     var trailerPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -352,7 +376,9 @@ private fun ThamerHomeCinemaApp() {
                     context = context,
                     tmdbId = current.tmdbId,
                     mediaType = current.mediaType,
-                    title = current.title
+                    title = current.title,
+                    seasonNumber = request.seasonNumber,
+                    episodeNumber = request.episodeNumber
                 )
 
                 val playbackTitle = if (
@@ -384,6 +410,35 @@ private fun ThamerHomeCinemaApp() {
                     imdbId = addonContentId,
                     providers = request.providers,
                     startPositionMs = savedProgress?.positionMs ?: 0L,
+                    nextEpisodeLabel = if (
+                        request.seasonNumber != null && request.episodeNumber != null
+                    ) "Next Episode" else null,
+                    onNextEpisode = if (
+                        current.mediaType == "tv" &&
+                        current.tmdbId != null &&
+                        request.seasonNumber != null &&
+                        request.episodeNumber != null
+                    ) {
+                        {
+                            scope.launch {
+                                val next = TvMetadataService.nextEpisode(
+                                    token = BuildConfig.TMDB_READ_TOKEN,
+                                    tvId = current.tmdbId,
+                                    seasonNumber = request.seasonNumber,
+                                    episodeNumber = request.episodeNumber
+                                )
+                                if (next != null) {
+                                    moviePlayback = request.copy(
+                                        seasonNumber = next.first,
+                                        episodeNumber = next.second.episodeNumber,
+                                        episodeTitle = next.second.name
+                                    )
+                                } else {
+                                    moviePlayback = null
+                                }
+                            }
+                        }
+                    } else null,
                     onProgress = { positionMs, durationMs ->
                         if (durationMs > 0L) {
                             val percent = ((positionMs * 100L) / durationMs)
@@ -393,7 +448,12 @@ private fun ThamerHomeCinemaApp() {
                             if (percent >= 95) {
                                 AppStorage.removeContinueWatching(
                                     context,
-                                    current.toStoredMedia()
+                                    current.toStoredMedia(
+                                        imdbIdOverride = request.imdbId,
+                                        seasonNumberOverride = request.seasonNumber,
+                                        episodeNumberOverride = request.episodeNumber,
+                                        episodeTitleOverride = request.episodeTitle
+                                    )
                                 )
                             } else if (positionMs > 0L) {
                                 AppStorage.upsertContinueWatching(
@@ -401,7 +461,11 @@ private fun ThamerHomeCinemaApp() {
                                     current.toStoredMedia(
                                         progressPercent = percent,
                                         positionMs = positionMs,
-                                        durationMs = durationMs
+                                        durationMs = durationMs,
+                                        imdbIdOverride = request.imdbId,
+                                        seasonNumberOverride = request.seasonNumber,
+                                        episodeNumberOverride = request.episodeNumber,
+                                        episodeTitleOverride = request.episodeTitle
                                     )
                                 )
                             }
@@ -504,7 +568,20 @@ private fun ThamerHomeCinemaApp() {
                                     items(visibleRows.filter { it.items.isNotEmpty() }) { row ->
                                         MediaShelf(
                                             row = row,
-                                            onMediaClick = { selectedMedia = it }
+                                            onMediaClick = { item ->
+                                                if (row.title == "Continue Watching") {
+                                                    moviePlayback = PlaybackRequest(
+                                                        media = item,
+                                                        providers = null,
+                                                        imdbId = item.imdbId,
+                                                        seasonNumber = item.seasonNumber,
+                                                        episodeNumber = item.episodeNumber,
+                                                        episodeTitle = item.episodeTitle
+                                                    )
+                                                } else {
+                                                    selectedMedia = item
+                                                }
+                                            }
                                         )
                                     }
                                     item { Spacer(Modifier.height(56.dp)) }
@@ -1507,6 +1584,10 @@ private fun SettingsScreen(
             }
 
             Spacer(Modifier.height(26.dp))
+
+            RealDebridSettingsSection()
+
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 text = "Playback",
