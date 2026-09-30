@@ -114,7 +114,11 @@ object AddonService {
             return@withContext emptyList()
         }
 
-        val encodedId = URLEncoder.encode(externalId, "UTF-8").replace("+", "%20")
+        val encodedId = externalId
+            .split(":")
+            .joinToString(":") { part ->
+                URLEncoder.encode(part, "UTF-8").replace("+", "%20")
+            }
         val url = "${addon.baseUrl}/stream/$addonType/$encodedId.json"
         val request = Request.Builder()
             .url(url)
