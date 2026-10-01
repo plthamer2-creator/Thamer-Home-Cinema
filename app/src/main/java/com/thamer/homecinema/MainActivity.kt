@@ -1940,6 +1940,66 @@ private fun SettingsScreen(
                 }
             )
 
+            Spacer(Modifier.height(8.dp))
+
+            val subSourceInstalled = installedAddons.any {
+                "subsource" in it.name.lowercase() || "subsource" in it.id.lowercase()
+            }
+            DetailsButton(
+                label = if (subSourceInstalled) "SubSource ✓" else "Install SubSource",
+                emphasized = !subSourceInstalled,
+                enabled = !subSourceInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing SubSource..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://subsource.strem.bar/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Could not install SubSource. This provider may require its own API configuration."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: ${addon.name}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            val subDlInstalled = installedAddons.any {
+                "subdl" in it.name.lowercase() || "subdl" in it.id.lowercase()
+            }
+            DetailsButton(
+                label = if (subDlInstalled) "SubDL ✓" else "Install SubDL",
+                emphasized = !subDlInstalled,
+                enabled = !subDlInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing SubDL..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://subdl.strem.bar/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Could not install SubDL. This provider may require its own API configuration."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: ${addon.name}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
             Spacer(Modifier.height(16.dp))
 
             Box(
