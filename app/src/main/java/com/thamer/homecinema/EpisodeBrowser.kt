@@ -69,7 +69,12 @@ fun EpisodeBrowserScreen(
     LaunchedEffect(tvId) {
         loadingSeasons = true
         seasons = TvMetadataService.seasons(BuildConfig.TMDB_READ_TOKEN, tvId)
-        selectedSeason = seasons.firstOrNull { it.seasonNumber > 0 } ?: seasons.firstOrNull()
+        val activeSeason = savedProgress.keys
+            .map { it.first }
+            .firstOrNull { it >= 0 }
+        selectedSeason = seasons.firstOrNull { it.seasonNumber == activeSeason }
+            ?: seasons.firstOrNull { it.seasonNumber > 0 }
+            ?: seasons.firstOrNull()
         loadingSeasons = false
     }
 
@@ -245,6 +250,41 @@ private fun EpisodeRow(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+
+            if (watched) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xE6FFFFFF))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "✓",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CinemaBlack
+                    )
+                }
+            }
+
+            if (!watched && progressPercent in 1..99) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .background(Color(0x77000000))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressPercent / 100f)
+                            .height(5.dp)
+                            .background(CinemaWhite)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.width(16.dp))
@@ -276,15 +316,15 @@ private fun EpisodeRow(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "✓ Watched",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (focused) Color(0xFF313841) else CinemaSilver
                 )
             } else if (progressPercent > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Resume $progressPercent%",
-                    fontSize = 12.sp,
+                    text = "Resume · $progressPercent%",
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (focused) Color(0xFF313841) else CinemaSilver
                 )
