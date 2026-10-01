@@ -906,7 +906,7 @@ private fun HeroHeader(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .width(430.dp)
+                .width(520.dp)
                 .padding(start = 34.dp, bottom = 28.dp)
         ) {
             Text(
@@ -920,12 +920,26 @@ private fun HeroHeader(
                 color = CinemaMuted
             )
             Spacer(Modifier.height(8.dp))
+            val heroTitle = previewMedia?.title
+                ?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label
+
             Text(
-                text = previewMedia?.title
-                    ?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label,
-                fontSize = 34.sp,
+                text = heroTitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = when {
+                    heroTitle.length > 42 -> 28.sp
+                    heroTitle.length > 28 -> 31.sp
+                    else -> 34.sp
+                },
+                lineHeight = when {
+                    heroTitle.length > 42 -> 32.sp
+                    heroTitle.length > 28 -> 36.sp
+                    else -> 39.sp
+                },
                 fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite
+                color = CinemaWhite,
+                modifier = Modifier.width(500.dp)
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -1574,7 +1588,7 @@ private fun MovieDetailsScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val playLabel = when {
                     media.mediaType == "tv" &&
                         savedContinue?.seasonNumber != null &&
@@ -1614,7 +1628,7 @@ private fun MovieDetailsScreen(
                     }
                 )
                 DetailsButton(
-                    label = if (isInMyList) "Remove from My List" else "Add to My List",
+                    label = if (isInMyList) "My List ✓" else "My List +",
                     emphasized = false,
                     onClick = onToggleMyList
                 )
@@ -1665,7 +1679,7 @@ private fun DetailsButton(
             }
             .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 11.dp)
+            .padding(horizontal = 15.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
