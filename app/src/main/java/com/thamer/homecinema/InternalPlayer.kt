@@ -260,6 +260,8 @@ fun SourceSelectionScreen(
 ) {
     val context = LocalContext.current
     val installedAddons = remember { AppStorage.loadAddons(context) }
+    var realDebridSession by remember { mutableStateOf(AppStorage.loadRealDebridSession(context)) }
+    var realDebridConnected by remember { mutableStateOf(realDebridSession != null) }
     var resolvedExternalId by remember(imdbId, tmdbId, seasonNumber, episodeNumber) {
         mutableStateOf(imdbId)
     }
@@ -267,6 +269,26 @@ fun SourceSelectionScreen(
     var addonSubtitles by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
     var addonLoading by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf(false) }
     var directPlayback by remember(imdbId, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<AddonStream?>(null) }
+
+    LaunchedEffect(realDebridSession) {
+        val current = realDebridSession
+        if (current == null) {
+            realDebridConnected = false
+        } else {
+            var active = current
+            if (
+                active.expiresAtMs > 0L &&
+                System.currentTimeMillis() >= active.expiresAtMs - 60_000L
+            ) {
+                RealDebridService.refreshSession(active)?.let { refreshed ->
+                    active = refreshed
+                    realDebridSession = refreshed
+                    AppStorage.saveRealDebridSession(context, refreshed)
+                }
+            }
+            realDebridConnected = RealDebridService.user(active) != null
+        }
+    }
 
     LaunchedEffect(imdbId, tmdbId, mediaType, seasonNumber, episodeNumber) {
         if (!imdbId.isNullOrBlank()) {
@@ -314,7 +336,9 @@ fun SourceSelectionScreen(
             addonStreams = result.first
                 .distinctBy { it.url ?: it.externalUrl ?: it.youtubeId ?: it.title }
                 .sortedWith(
-                    compareByDescending<AddonStream> { it.rdCached }
+                    compareByDescending<AddonStream> { it.rdCached && it.playableInApp }
+                        .thenByDescending { it.playableInApp }
+                        .thenByDescending { it.rdCached }
                         .thenByDescending { it.resolution }
                         .thenByDescending { it.hdr != null }
                         .thenByDescending { it.sizeBytes ?: 0L }
@@ -436,13 +460,33 @@ fun SourceSelectionScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            Text(
-                text = "Choose a playback source",
-                fontSize = 16.sp,
-                color = CinemaMuted
-            )
+            Row(
+                modifier = Modifier.width(960.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Smart Sources",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaSilver
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (realDebridConnected) "Real-Debrid connected" else "Real-Debrid not connected",
+                    fontSize = 12.sp,
+                    color = if (realDebridConnected) CinemaWhite else CinemaMuted
+                )
+                Spacer(Modifier.weight(1f))
+                if (!addonLoading && addonStreams.isNotEmpty()) {
+                    Text(
+                        text = "${addonStreams.size} sources",
+                        fontSize = 12.sp,
+                        color = CinemaMuted
+                    )
+                }
+            }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
 
             if (addonLoading) {
                 Text(
@@ -453,7 +497,7 @@ fun SourceSelectionScreen(
                 Spacer(Modifier.height(12.dp))
             } else if (addonStreams.isNotEmpty()) {
                 Text(
-                    text = "Addon sources",
+                    text = "Best available sources",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CinemaWhite
@@ -503,7 +547,7 @@ fun SourceSelectionScreen(
                     text = if (resolvedExternalId.isNullOrBlank()) {
                         "No external ID is available for addon lookup."
                     } else {
-                        "Installed addons did not return a direct playable stream."
+                        "No playable source was returned for this title."
                     },
                     fontSize = 13.sp,
                     color = CinemaMuted
@@ -617,7 +661,12 @@ private fun SourceButton(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${stream.sourceTypeLabel} · ${stream.addonName}",
+                text = buildString {
+                    if (stream.rdCached && stream.playableInApp) append("READY · ")
+                    append(stream.sourceTypeLabel)
+                    append(" · ")
+                    append(stream.addonName)
+                },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (focused) CinemaBlack else CinemaWhite
