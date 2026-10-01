@@ -53,8 +53,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
@@ -310,7 +312,7 @@ fun SourceSelectionScreen(
             }
 
             addonStreams = result.first
-                .distinctBy { it.url }
+                .distinctBy { it.url ?: it.externalUrl ?: it.youtubeId ?: it.title }
                 .sortedWith(
                     compareByDescending<AddonStream> { it.rdCached }
                         .thenByDescending { it.resolution }
@@ -338,24 +340,40 @@ fun SourceSelectionScreen(
     }
 
     LaunchedEffect(addonStreams, autoPlayBestSource) {
-        if (autoPlayBestSource && directPlayback == null && addonStreams.isNotEmpty()) {
-            directPlayback = addonStreams.first()
+        if (autoPlayBestSource && directPlayback == null) {
+            directPlayback = addonStreams.firstOrNull { it.playableInApp }
         }
     }
 
     if (directPlayback != null) {
         val stream = directPlayback!!
-        Media3PlayerScreen(
-            title = title,
-            mediaUrl = stream.url,
-            subtitles = addonSubtitles,
-            startPositionMs = startPositionMs,
-            nextEpisodeLabel = nextEpisodeLabel,
-            onNextEpisode = onNextEpisode,
-            onProgress = onProgress,
-            onBack = { directPlayback = null }
-        )
-        return
+
+        if (!stream.youtubeId.isNullOrBlank()) {
+            InternalTrailerScreen(
+                title = title,
+                trailerUrl = "https://www.youtube.com/watch?v=${stream.youtubeId}",
+                onBack = { directPlayback = null }
+            )
+            return
+        }
+
+        val directUrl = stream.url
+        if (!directUrl.isNullOrBlank()) {
+            Media3PlayerScreen(
+                title = title,
+                mediaUrl = directUrl,
+                requestHeaders = stream.requestHeaders,
+                subtitles = addonSubtitles,
+                startPositionMs = startPositionMs,
+                nextEpisodeLabel = nextEpisodeLabel,
+                onNextEpisode = onNextEpisode,
+                onProgress = onProgress,
+                onBack = { directPlayback = null }
+            )
+            return
+        }
+
+        directPlayback = null
     }
 
     BackHandler(onBack = onBack)
@@ -446,7 +464,21 @@ fun SourceSelectionScreen(
                     SourceButton(
                         stream = stream,
                         emphasized = false,
-                        onClick = { directPlayback = stream }
+                        onClick = {
+                            when {
+                                stream.playableInApp -> directPlayback = stream
+                                !stream.externalUrl.isNullOrBlank() -> {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse(stream.externalUrl)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     )
                     Spacer(Modifier.height(7.dp))
                 }
@@ -603,7 +635,19 @@ private fun SourceButton(
         Spacer(Modifier.width(14.dp))
 
         Text(
-            text = stream.technicalLabel,
+            text = buildString {
+                append(stream.technicalLabel)
+                if (stream.sourceKind != "direct") {
+                    if (isNotBlank()) append(" · ")
+                    append(
+                        when (stream.sourceKind) {
+                            "youtube" -> "YouTube"
+                            "external" -> "External"
+                            else -> stream.sourceKind
+                        }
+                    )
+                }
+            },
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (focused) CinemaBlack else CinemaSilver
@@ -615,6 +659,7 @@ private fun SourceButton(
 fun Media3PlayerScreen(
     title: String,
     mediaUrl: String,
+    requestHeaders: Map<String, String> = emptyMap(),
     subtitles: List<AddonSubtitle> = emptyList(),
     startPositionMs: Long = 0L,
     nextEpisodeLabel: String? = null,
@@ -655,7 +700,18 @@ fun Media3PlayerScreen(
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
 
-        ExoPlayer.Builder(context, renderersFactory).build().apply {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("ThamerHomeCinema/1.0")
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(requestHeaders)
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(context)
+            .setDataSourceFactory(httpFactory)
+
+        ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply {
             setHandleAudioBecomingNoisy(true)
             setMediaItem(
                 MediaItem.Builder()
