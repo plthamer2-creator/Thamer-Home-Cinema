@@ -24,7 +24,11 @@ data class AddonStream(
     val addonName: String,
     val name: String,
     val title: String,
-    val url: String,
+    val url: String? = null,
+    val externalUrl: String? = null,
+    val youtubeId: String? = null,
+    val requestHeaders: Map<String, String> = emptyMap(),
+    val sourceKind: String = "direct",
     val resolution: Int = 0,
     val hdr: String? = null,
     val codec: String? = null,
@@ -57,6 +61,9 @@ data class AddonStream(
             if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
             else String.format(java.util.Locale.US, "%.0f MB", bytes.toDouble() / 1024.0 / 1024.0)
         }
+
+    val playableInApp: Boolean
+        get() = !url.isNullOrBlank() || !youtubeId.isNullOrBlank()
 
     val technicalLabel: String
         get() = listOfNotNull(
@@ -154,8 +161,18 @@ object AddonService {
     ): List<AddonStream> = withContext(Dispatchers.IO) {
         if ("stream" !in addon.resources) return@withContext emptyList()
 
-        val addonType = if (mediaType == "tv") "series" else "movie"
-        if (addon.types.isNotEmpty() && addonType !in addon.types) return@withContext emptyList()
+        val primaryType = if (mediaType == "tv") "series" else "movie"
+        val candidateTypes = buildList {
+            add(primaryType)
+            if (mediaType == "tv") add("tv")
+        }.distinct()
+
+        if (
+            addon.types.isNotEmpty() &&
+            candidateTypes.none { it in addon.types }
+        ) {
+            return@withContext emptyList()
+        }
 
         if (
             addon.idPrefixes.isNotEmpty() &&
@@ -169,15 +186,18 @@ object AddonService {
             .joinToString(":") { part ->
                 URLEncoder.encode(part, "UTF-8").replace("+", "%20")
             }
-
         val encodedWholeId = URLEncoder.encode(externalId, "UTF-8").replace("+", "%20")
 
         val candidateUrls = buildList {
-            add("${addon.baseUrl}/stream/$addonType/$rawId.json")
-            if (encodedWholeId != rawId) {
-                add("${addon.baseUrl}/stream/$addonType/$encodedWholeId.json")
+            candidateTypes.forEach { type ->
+                add("${addon.baseUrl}/stream/$type/$rawId.json")
+                if (encodedWholeId != rawId) {
+                    add("${addon.baseUrl}/stream/$type/$encodedWholeId.json")
+                }
             }
-        }
+        }.distinct()
+
+        val allStreams = mutableListOf<AddonStream>()
 
         for (url in candidateUrls) {
             val request = Request.Builder()
@@ -194,15 +214,36 @@ object AddonService {
                     buildList {
                         for (i in 0 until streams.length()) {
                             val item = streams.optJSONObject(i) ?: continue
+
                             val directUrl = item.optString("url")
                                 .takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                ?: continue
+                            val externalUrl = item.optString("externalUrl")
+                                .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                            val youtubeId = item.optString("ytId")
+                                .takeIf { it.isNotBlank() }
+
+                            if (directUrl == null && externalUrl == null && youtubeId == null) {
+                                continue
+                            }
 
                             val name = item.optString("name").ifBlank { addon.name }
                             val title = item.optString("title").ifBlank {
-                                item.optString("description").ifBlank { "Direct stream" }
+                                item.optString("description").ifBlank { "Stream" }
                             }
                             val parsedMeta = parseStreamMetadata(name + " " + title)
+
+                            val headers = mutableMapOf<String, String>()
+                            item.optJSONObject("behaviorHints")
+                                ?.optJSONObject("proxyHeaders")
+                                ?.optJSONObject("request")
+                                ?.let { headersJson ->
+                                    val keys = headersJson.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        val value = headersJson.optString(key)
+                                        if (value.isNotBlank()) headers[key] = value
+                                    }
+                                }
 
                             add(
                                 AddonStream(
@@ -210,6 +251,14 @@ object AddonService {
                                     name = name,
                                     title = title,
                                     url = directUrl,
+                                    externalUrl = externalUrl,
+                                    youtubeId = youtubeId,
+                                    requestHeaders = headers,
+                                    sourceKind = when {
+                                        directUrl != null -> "direct"
+                                        youtubeId != null -> "youtube"
+                                        else -> "external"
+                                    },
                                     resolution = parsedMeta.resolution,
                                     hdr = parsedMeta.hdr,
                                     codec = parsedMeta.codec,
@@ -227,18 +276,18 @@ object AddonService {
                 emptyList()
             }
 
-            if (parsed.isNotEmpty()) {
-                return@withContext parsed.sortedWith(
-                    compareByDescending<AddonStream> { it.rdCached }
-                        .thenByDescending { it.resolution }
-                        .thenByDescending { it.hdr != null }
-                        .thenByDescending { it.sizeBytes ?: 0L }
-                        .thenBy { it.rdDownload }
-                )
-            }
+            allStreams += parsed
         }
 
-        emptyList()
+        allStreams
+            .distinctBy { it.url ?: it.externalUrl ?: it.youtubeId ?: it.title }
+            .sortedWith(
+                compareByDescending<AddonStream> { it.rdCached }
+                    .thenByDescending { it.resolution }
+                    .thenByDescending { it.hdr != null }
+                    .thenByDescending { it.sizeBytes ?: 0L }
+                    .thenBy { it.rdDownload }
+            )
     }
 
     suspend fun fetchSubtitles(
