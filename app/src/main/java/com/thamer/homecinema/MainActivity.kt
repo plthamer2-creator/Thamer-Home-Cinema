@@ -104,7 +104,8 @@ private data class MediaCard(
     val imdbId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val episodeTitle: String? = null
+    val episodeTitle: String? = null,
+    val progressPercent: Int = 0
 )
 
 private data class MediaRow(
@@ -164,6 +165,11 @@ private fun StoredMedia.toMediaCard(): MediaCard {
                     (episodeTitle?.let { " · $it" } ?: "") +
                     " • $progressPercent%"
             progressPercent > 0 -> "Resume • $progressPercent%"
+            seasonNumber != null && episodeNumber != null && meta.startsWith("Next episode") ->
+                "S" + seasonNumber.toString().padStart(2, '0') +
+                    "E" + episodeNumber.toString().padStart(2, '0') +
+                    (episodeTitle?.let { " · $it" } ?: "") +
+                    " · Next"
             else -> meta
         },
         badge = badge,
@@ -180,7 +186,8 @@ private fun StoredMedia.toMediaCard(): MediaCard {
         imdbId = imdbId,
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
-        episodeTitle = episodeTitle
+        episodeTitle = episodeTitle,
+        progressPercent = progressPercent
     )
 }
 
@@ -1051,6 +1058,43 @@ private fun PosterCard(
                 fontWeight = FontWeight.Bold,
                 color = CinemaSilver
             )
+
+            if (
+                item.mediaType == "tv" &&
+                item.progressPercent == 0 &&
+                item.seasonNumber != null &&
+                item.episodeNumber != null
+            ) {
+                Text(
+                    text = "NEXT",
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(9.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xCC111820))
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CinemaWhite
+                )
+            }
+
+            if (item.progressPercent in 1..99) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .background(Color(0x66000000))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(item.progressPercent / 100f)
+                            .height(5.dp)
+                            .background(CinemaWhite)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
