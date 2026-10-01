@@ -369,7 +369,7 @@ fun SourceSelectionScreen(
                 addonStreams.take(6).forEachIndexed { index, stream ->
                     SourceButton(
                         stream = stream,
-                        emphasized = index == 0,
+                        emphasized = false,
                         onClick = { directPlayback = stream }
                     )
                     Spacer(Modifier.height(7.dp))
@@ -483,7 +483,7 @@ private fun SourceButton(
             .background(
                 when {
                     focused -> CinemaWhite
-                    emphasized -> Color(0xE6D7DCE2)
+                    emphasized -> Color(0xE62A323B)
                     else -> Color(0xD91A222B)
                 }
             )
@@ -511,7 +511,7 @@ private fun SourceButton(
                 text = "${stream.sourceTypeLabel} · ${stream.addonName}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (focused || emphasized) CinemaBlack else CinemaWhite
+                color = if (focused) CinemaBlack else CinemaWhite
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -519,7 +519,7 @@ private fun SourceButton(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 12.sp,
-                color = if (focused || emphasized) Color(0xFF313841) else CinemaSilver
+                color = if (focused) Color(0xFF313841) else CinemaSilver
             )
         }
 
@@ -529,7 +529,7 @@ private fun SourceButton(
             text = stream.technicalLabel,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (focused || emphasized) CinemaBlack else CinemaSilver
+            color = if (focused) CinemaBlack else CinemaSilver
         )
     }
 }
@@ -554,6 +554,9 @@ fun Media3PlayerScreen(
     var durationMs by remember(mediaUrl) { mutableStateOf(0L) }
     var isPlaying by remember(mediaUrl) { mutableStateOf(true) }
     var subtitlesEnabled by remember(mediaUrl) { mutableStateOf(true) }
+    var isMuted by remember(mediaUrl) { mutableStateOf(false) }
+    var qualityMode by remember(mediaUrl) { mutableStateOf("Auto") }
+    var detectedVideoHeight by remember(mediaUrl) { mutableIntStateOf(0) }
 
     val player = remember(mediaUrl, subtitles) {
         val subtitleConfigs = subtitles.mapIndexed { index, subtitle ->
@@ -615,16 +618,16 @@ fun Media3PlayerScreen(
     LaunchedEffect(player) {
         var progressTick = 0
         while (true) {
-            delay(500)
+            delay(1000)
             val duration = player.duration
             val position = player.currentPosition.coerceAtLeast(0L)
 
             currentPositionMs = position
             durationMs = duration.coerceAtLeast(0L)
-            isPlaying = player.isPlaying
+            detectedVideoHeight = player.videoSize.height
 
             progressTick += 1
-            if (duration > 0L && progressTick >= 6) {
+            if (duration > 0L && progressTick >= 5) {
                 onProgress(position, duration)
                 progressTick = 0
             }
@@ -672,8 +675,7 @@ fun Media3PlayerScreen(
                     this.player = player
                     keepScreenOn = true
                 }
-            },
-            update = { it.player = player }
+            }
         )
 
         Box(
@@ -754,10 +756,41 @@ fun Media3PlayerScreen(
                         }
                     )
 
+                    Spacer(Modifier.width(8.dp))
+                    PlayerControlButton(
+                        label = if (isMuted) "Sound Off" else "Sound On",
+                        onClick = {
+                            isMuted = !isMuted
+                            player.volume = if (isMuted) 0f else 1f
+                        }
+                    )
+
+                    Spacer(Modifier.width(8.dp))
+                    PlayerControlButton(
+                        label = buildString {
+                            append(qualityMode)
+                            if (detectedVideoHeight > 0) {
+                                append(" · ")
+                                append(detectedVideoHeight)
+                                append("p")
+                            }
+                        },
+                        onClick = {
+                            qualityMode = when (qualityMode) {
+                                "Auto" -> "2160p"
+                                "2160p" -> "1080p"
+                                "1080p" -> "720p"
+                                "720p" -> "Auto"
+                                else -> "Auto"
+                            }
+                            applyVideoQuality(player, qualityMode)
+                        }
+                    )
+
                     if (subtitles.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         PlayerControlButton(
-                            label = if (subtitlesEnabled) "CC On" else "CC Off",
+                            label = if (subtitlesEnabled) "Subtitles On" else "Subtitles Off",
                             onClick = {
                                 subtitlesEnabled = !subtitlesEnabled
                                 player.trackSelectionParameters =
@@ -849,7 +882,7 @@ private fun PlayerControlButton(
             .background(
                 when {
                     focused -> CinemaWhite
-                    emphasized -> Color(0xFFD7DCE2)
+                    emphasized -> Color(0xE62A323B)
                     else -> Color(0xCC222A32)
                 }
             )
@@ -862,9 +895,20 @@ private fun PlayerControlButton(
             text = label,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (focused || emphasized) CinemaBlack else CinemaWhite
+            color = if (focused) CinemaBlack else CinemaWhite
         )
     }
+}
+
+private fun applyVideoQuality(player: ExoPlayer, mode: String) {
+    val builder = player.trackSelectionParameters.buildUpon()
+    when (mode) {
+        "2160p" -> builder.setMaxVideoSize(3840, 2160)
+        "1080p" -> builder.setMaxVideoSize(1920, 1080)
+        "720p" -> builder.setMaxVideoSize(1280, 720)
+        else -> builder.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+    }
+    player.trackSelectionParameters = builder.build()
 }
 
 private fun formatPlayerTime(valueMs: Long): String {
