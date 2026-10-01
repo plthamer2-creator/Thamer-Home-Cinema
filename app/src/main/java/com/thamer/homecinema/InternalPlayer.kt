@@ -67,6 +67,9 @@ import com.thamer.homecinema.ui.theme.CinemaMuted
 import com.thamer.homecinema.ui.theme.CinemaSilver
 import com.thamer.homecinema.ui.theme.CinemaWhite
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 
 @Composable
 fun InlineTrailerPreview(
@@ -241,6 +244,9 @@ fun SourceSelectionScreen(
     backdropUrl: String?,
     mediaType: String,
     imdbId: String?,
+    tmdbId: Int? = null,
+    seasonNumber: Int? = null,
+    episodeNumber: Int? = null,
     providers: TmdbWatchProviders?,
     startPositionMs: Long = 0L,
     autoPlayBestSource: Boolean = false,
@@ -251,13 +257,38 @@ fun SourceSelectionScreen(
 ) {
     val context = LocalContext.current
     val installedAddons = remember { AppStorage.loadAddons(context) }
-    var addonStreams by remember(imdbId, mediaType) { mutableStateOf<List<AddonStream>>(emptyList()) }
-    var addonSubtitles by remember(imdbId, mediaType) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
-    var addonLoading by remember(imdbId, mediaType) { mutableStateOf(false) }
-    var directPlayback by remember(imdbId) { mutableStateOf<AddonStream?>(null) }
+    var resolvedExternalId by remember(imdbId, tmdbId, seasonNumber, episodeNumber) {
+        mutableStateOf(imdbId)
+    }
+    var addonStreams by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<List<AddonStream>>(emptyList()) }
+    var addonSubtitles by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
+    var addonLoading by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf(false) }
+    var directPlayback by remember(imdbId, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<AddonStream?>(null) }
 
-    LaunchedEffect(imdbId, mediaType, installedAddons) {
-        val externalId = imdbId
+    LaunchedEffect(imdbId, tmdbId, mediaType, seasonNumber, episodeNumber) {
+        if (!imdbId.isNullOrBlank()) {
+            resolvedExternalId = imdbId
+        } else if (tmdbId != null) {
+            val baseImdb = TmdbService.imdbId(
+                token = BuildConfig.TMDB_READ_TOKEN,
+                mediaType = mediaType,
+                id = tmdbId
+            )
+            resolvedExternalId = if (
+                mediaType == "tv" &&
+                !baseImdb.isNullOrBlank() &&
+                seasonNumber != null &&
+                episodeNumber != null
+            ) {
+                "$baseImdb:$seasonNumber:$episodeNumber"
+            } else {
+                baseImdb
+            }
+        }
+    }
+
+    LaunchedEffect(resolvedExternalId, mediaType, installedAddons) {
+        val externalId = resolvedExternalId
         if (externalId.isNullOrBlank() || installedAddons.isEmpty()) {
             addonStreams = emptyList()
             addonSubtitles = emptyList()
@@ -265,11 +296,19 @@ fun SourceSelectionScreen(
         } else {
             addonLoading = true
 
-            addonStreams = buildList {
-                installedAddons.forEach { addon ->
-                    addAll(AddonService.fetchStreams(addon, mediaType, externalId))
+            val result = coroutineScope {
+                val streamsDeferred = installedAddons.map { addon ->
+                    async { AddonService.fetchStreams(addon, mediaType, externalId) }
                 }
+                val subtitlesDeferred = installedAddons.map { addon ->
+                    async { AddonService.fetchSubtitles(addon, mediaType, externalId) }
+                }
+
+                streamsDeferred.awaitAll().flatten() to
+                    subtitlesDeferred.awaitAll().flatten()
             }
+
+            addonStreams = result.first
                 .distinctBy { it.url }
                 .sortedWith(
                     compareByDescending<AddonStream> { it.rdCached }
@@ -280,11 +319,7 @@ fun SourceSelectionScreen(
                 )
                 .take(20)
 
-            addonSubtitles = buildList {
-                installedAddons.forEach { addon ->
-                    addAll(AddonService.fetchSubtitles(addon, mediaType, externalId))
-                }
-            }
+            addonSubtitles = result.second
                 .distinctBy { it.url }
                 .sortedWith(
                     compareBy<AddonSubtitle> {
@@ -371,9 +406,13 @@ fun SourceSelectionScreen(
         ) {
             Text(
                 text = title,
-                fontSize = 34.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = if (title.length > 48) 26.sp else 34.sp,
+                lineHeight = if (title.length > 48) 30.sp else 38.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite
+                color = CinemaWhite,
+                modifier = Modifier.width(960.dp)
             )
 
             Spacer(Modifier.height(8.dp))
@@ -428,7 +467,7 @@ fun SourceSelectionScreen(
                 Spacer(Modifier.height(14.dp))
             } else if (installedAddons.isNotEmpty()) {
                 Text(
-                    text = if (imdbId.isNullOrBlank()) {
+                    text = if (resolvedExternalId.isNullOrBlank()) {
                         "No external ID is available for addon lookup."
                     } else {
                         "Installed addons did not return a direct playable stream."
@@ -498,6 +537,7 @@ fun SourceSelectionScreen(
 
             TvActionButton(
                 label = "Back",
+                compact = true,
                 onClick = onBack
             )
         }
@@ -1109,6 +1149,7 @@ private fun normalizeLanguage(language: String): String =
 private fun TvActionButton(
     label: String,
     emphasized: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1139,7 +1180,8 @@ private fun TvActionButton(
             }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .then(if (compact) Modifier.width(110.dp) else Modifier)
+            .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = 12.dp)
     ) {
         Text(
             text = label,
