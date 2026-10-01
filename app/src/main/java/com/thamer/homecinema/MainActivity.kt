@@ -327,10 +327,8 @@ private fun ThamerHomeCinemaApp() {
     }
 
     LaunchedEffect(selectedDestination) {
-        if (selectedDestination != Destination.Home) {
-            previewMedia = null
-            previewTrailerUrl = null
-        }
+        previewMedia = null
+        previewTrailerUrl = null
     }
 
     LaunchedEffect(previewMedia?.tmdbId, previewMedia?.mediaType) {
@@ -338,7 +336,10 @@ private fun ThamerHomeCinemaApp() {
         val item = previewMedia ?: return@LaunchedEffect
         val id = item.tmdbId ?: return@LaunchedEffect
         delay(900)
-        if (previewMedia?.tmdbId == id && selectedDestination == Destination.Home) {
+        if (
+            previewMedia?.tmdbId == id &&
+            selectedDestination != Destination.Settings
+        ) {
             previewTrailerUrl = TmdbService.trailerUrl(
                 token = BuildConfig.TMDB_READ_TOKEN,
                 mediaType = item.mediaType,
@@ -648,8 +649,8 @@ private fun ThamerHomeCinemaApp() {
                 ) {
                     HeroHeader(
                         destination = selectedDestination,
-                        previewMedia = if (selectedDestination == Destination.Home) previewMedia else null,
-                        previewTrailerUrl = if (selectedDestination == Destination.Home) previewTrailerUrl else null
+                        previewMedia = previewMedia,
+                        previewTrailerUrl = previewTrailerUrl
                     )
                     Spacer(Modifier.height(22.dp))
 
@@ -688,9 +689,7 @@ private fun ThamerHomeCinemaApp() {
                                         MediaShelf(
                                             row = row,
                                             onMediaFocus = { item ->
-                                                if (selectedDestination == Destination.Home) {
-                                                    previewMedia = item
-                                                }
+                                                previewMedia = item
                                             },
                                             onMediaClick = { item ->
                                                 if (row.title == "Continue Watching") {
@@ -719,6 +718,7 @@ private fun ThamerHomeCinemaApp() {
                             } else {
                                 MediaShelf(
                                     row = MediaRow("My List", myList),
+                                    onMediaFocus = { previewMedia = it },
                                     onMediaClick = { selectedMedia = it }
                                 )
                             }
@@ -730,6 +730,7 @@ private fun ThamerHomeCinemaApp() {
                                 onQueryChange = { searchQuery = it },
                                 results = searchResults,
                                 loading = searchLoading,
+                                onMediaFocus = { previewMedia = it },
                                 onMediaClick = { selectedMedia = it }
                             )
                         }
@@ -1619,7 +1620,7 @@ private fun DetailsButton(
                 when {
                     !enabled -> Color(0xFF171C22)
                     focused -> CinemaWhite
-                    emphasized -> Color(0xFFD7DCE2)
+                    emphasized -> Color(0xFF2A323B)
                     else -> Color(0xFF222A32)
                 }
             )
@@ -1647,7 +1648,7 @@ private fun DetailsButton(
             fontWeight = FontWeight.SemiBold,
             color = when {
                 !enabled -> Color(0xFF68717A)
-                focused || emphasized -> CinemaBlack
+                focused -> CinemaBlack
                 else -> CinemaWhite
             }
         )
@@ -1685,6 +1686,7 @@ private fun SearchScreen(
     onQueryChange: (String) -> Unit,
     results: List<MediaCard>,
     loading: Boolean,
+    onMediaFocus: (MediaCard) -> Unit = {},
     onMediaClick: (MediaCard) -> Unit
 ) {
     Column(
@@ -1754,6 +1756,7 @@ private fun SearchScreen(
         } else {
             MediaShelf(
                 row = MediaRow("Results", results),
+                onMediaFocus = onMediaFocus,
                 onMediaClick = onMediaClick
             )
         }
