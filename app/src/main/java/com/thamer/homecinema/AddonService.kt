@@ -164,54 +164,71 @@ object AddonService {
             return@withContext emptyList()
         }
 
-        val encodedId = externalId
+        val rawId = externalId
             .split(":")
             .joinToString(":") { part ->
                 URLEncoder.encode(part, "UTF-8").replace("+", "%20")
             }
-        val url = "${addon.baseUrl}/stream/$addonType/$encodedId.json"
-        val request = Request.Builder()
-            .url(url)
-            .header("accept", "application/json")
-            .build()
 
-        return@withContext try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use emptyList()
-                val root = JSONObject(response.body?.string().orEmpty())
-                val streams = root.optJSONArray("streams") ?: return@use emptyList()
+        val encodedWholeId = URLEncoder.encode(externalId, "UTF-8").replace("+", "%20")
 
-                buildList {
-                    for (i in 0 until streams.length()) {
-                        val item = streams.optJSONObject(i) ?: continue
-                        val directUrl = item.optString("url")
-                            .takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                            ?: continue
+        val candidateUrls = buildList {
+            add("${addon.baseUrl}/stream/$addonType/$rawId.json")
+            if (encodedWholeId != rawId) {
+                add("${addon.baseUrl}/stream/$addonType/$encodedWholeId.json")
+            }
+        }
 
-                        val name = item.optString("name").ifBlank { addon.name }
-                        val title = item.optString("title").ifBlank {
-                            item.optString("description").ifBlank { "Direct stream" }
-                        }
-                        val parsed = parseStreamMetadata(name + " " + title)
+        for (url in candidateUrls) {
+            val request = Request.Builder()
+                .url(url)
+                .header("accept", "application/json")
+                .build()
 
-                        add(
-                            AddonStream(
-                                addonName = addon.name,
-                                name = name,
-                                title = title,
-                                url = directUrl,
-                                resolution = parsed.resolution,
-                                hdr = parsed.hdr,
-                                codec = parsed.codec,
-                                audio = parsed.audio,
-                                sizeBytes = parsed.sizeBytes,
-                                language = parsed.language,
-                                rdCached = parsed.rdCached,
-                                rdDownload = parsed.rdDownload
+            val parsed = try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyList<AddonStream>()
+                    val root = JSONObject(response.body?.string().orEmpty())
+                    val streams = root.optJSONArray("streams") ?: return@use emptyList<AddonStream>()
+
+                    buildList {
+                        for (i in 0 until streams.length()) {
+                            val item = streams.optJSONObject(i) ?: continue
+                            val directUrl = item.optString("url")
+                                .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                                ?: continue
+
+                            val name = item.optString("name").ifBlank { addon.name }
+                            val title = item.optString("title").ifBlank {
+                                item.optString("description").ifBlank { "Direct stream" }
+                            }
+                            val parsedMeta = parseStreamMetadata(name + " " + title)
+
+                            add(
+                                AddonStream(
+                                    addonName = addon.name,
+                                    name = name,
+                                    title = title,
+                                    url = directUrl,
+                                    resolution = parsedMeta.resolution,
+                                    hdr = parsedMeta.hdr,
+                                    codec = parsedMeta.codec,
+                                    audio = parsedMeta.audio,
+                                    sizeBytes = parsedMeta.sizeBytes,
+                                    language = parsedMeta.language,
+                                    rdCached = parsedMeta.rdCached,
+                                    rdDownload = parsedMeta.rdDownload
+                                )
                             )
-                        )
+                        }
                     }
-                }.sortedWith(
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            if (parsed.isNotEmpty()) {
+                return@withContext parsed.sortedWith(
                     compareByDescending<AddonStream> { it.rdCached }
                         .thenByDescending { it.resolution }
                         .thenByDescending { it.hdr != null }
@@ -219,9 +236,9 @@ object AddonService {
                         .thenBy { it.rdDownload }
                 )
             }
-        } catch (_: Exception) {
-            emptyList()
         }
+
+        emptyList()
     }
 
     suspend fun fetchSubtitles(
