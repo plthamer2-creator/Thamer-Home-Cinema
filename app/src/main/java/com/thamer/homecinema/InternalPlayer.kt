@@ -142,7 +142,6 @@ fun InlineTrailerPreview(
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun InternalTrailerScreen(
     title: String,
@@ -150,31 +149,60 @@ fun InternalTrailerScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    val key = youtubeKey(trailerUrl)
+    val videoId = youtubeKey(trailerUrl)
+    var playerView by remember(videoId) { mutableStateOf<YouTubePlayerView?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        if (key != null) {
+        if (videoId != null) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    WebView(context).apply {
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        webChromeClient = WebChromeClient()
-                        webViewClient = WebViewClient()
-                        loadUrl(
-                            "https://www.youtube.com/embed/$key" +
-                                "?autoplay=1&controls=1&rel=0&modestbranding=1"
+                    YouTubePlayerView(context).apply {
+                        enableAutomaticInitialization = false
+
+                        val options = IFramePlayerOptions.Builder(context)
+                            .controls(1)
+                            .fullscreen(1)
+                            .rel(0)
+                            .autoplay(1)
+                            .build()
+
+                        val listener = object : AbstractYouTubePlayerListener() {
+                            override fun onReady(youTubePlayer: YouTubePlayer) {
+                                youTubePlayer.unMute()
+                                youTubePlayer.loadVideo(videoId, 0f)
+                            }
+                        }
+
+                        initialize(
+                            youTubePlayerListener = listener,
+                            handleNetworkEvents = true,
+                            playerOptions = options
                         )
+                        playerView = this
                     }
                 }
             )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x77000000))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = title + " · Trailer",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -195,6 +223,13 @@ fun InternalTrailerScreen(
                     color = CinemaMuted
                 )
             }
+        }
+    }
+
+    DisposableEffect(videoId) {
+        onDispose {
+            playerView?.release()
+            playerView = null
         }
     }
 }
