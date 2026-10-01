@@ -1889,7 +1889,7 @@ private fun SettingsScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Install compatible addon manifests by URL. Only direct HTTP/HTTPS stream results are accepted by the player.",
+                text = "Install compatible addon manifests by URL. Smart Sources combines supported addon results and prioritizes ready, high-quality playback links.",
                 fontSize = 13.sp,
                 color = CinemaMuted,
                 modifier = Modifier.width(760.dp)
