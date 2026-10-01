@@ -347,17 +347,28 @@ fun SourceSelectionScreen(
                 .take(20)
 
             addonSubtitles = result.second
-                .distinctBy { it.url }
+                .distinctBy { subtitle ->
+                    subtitle.url
+                        .substringBefore("?")
+                        .lowercase()
+                }
                 .sortedWith(
-                    compareBy<AddonSubtitle> {
-                        when (it.language.lowercase()) {
+                    compareBy<AddonSubtitle> { subtitle ->
+                        when (subtitle.language.lowercase()) {
                             "ar", "ara", "arabic" -> 0
                             "en", "eng", "english" -> 1
                             else -> 2
                         }
-                    }.thenBy { it.label }
+                    }.thenBy { subtitle ->
+                        when {
+                            "subsource" in subtitle.addonName.lowercase() -> 0
+                            "opensubtitles" in subtitle.addonName.lowercase() -> 1
+                            "subdl" in subtitle.addonName.lowercase() -> 2
+                            else -> 3
+                        }
+                    }.thenBy { it.label.lowercase() }
                 )
-                .take(20)
+                .take(60)
 
             addonLoading = false
         }
@@ -528,16 +539,36 @@ fun SourceSelectionScreen(
                 }
 
                 if (addonSubtitles.isNotEmpty()) {
-                    val languages = addonSubtitles
-                        .map { it.language.uppercase() }
+                    val arabicCount = addonSubtitles.count {
+                        it.language.lowercase() in setOf("ar", "ara", "arabic")
+                    }
+                    val englishCount = addonSubtitles.count {
+                        it.language.lowercase() in setOf("en", "eng", "english")
+                    }
+                    val subtitleProviders = addonSubtitles
+                        .map { it.addonName }
                         .distinct()
-                        .take(5)
+                        .take(4)
                         .joinToString(" · ")
 
                     Text(
-                        text = "Subtitles available: $languages",
+                        text = buildString {
+                            append("Subtitles · ")
+                            if (arabicCount > 0) append("AR $arabicCount")
+                            if (englishCount > 0) {
+                                if (arabicCount > 0) append(" · ")
+                                append("EN $englishCount")
+                            }
+                            if (subtitleProviders.isNotBlank()) {
+                                append(" · ")
+                                append(subtitleProviders)
+                            }
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         fontSize = 12.sp,
-                        color = CinemaMuted
+                        color = CinemaMuted,
+                        modifier = Modifier.width(940.dp)
                     )
                 }
 
