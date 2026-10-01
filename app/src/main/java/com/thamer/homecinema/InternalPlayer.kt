@@ -550,6 +550,10 @@ fun Media3PlayerScreen(
     var nearEndPrompt by remember(mediaUrl) { mutableStateOf(false) }
     var countdown by remember(mediaUrl) { mutableIntStateOf(8) }
     var autoNextCancelled by remember(mediaUrl) { mutableStateOf(false) }
+    var currentPositionMs by remember(mediaUrl) { mutableStateOf(startPositionMs) }
+    var durationMs by remember(mediaUrl) { mutableStateOf(0L) }
+    var isPlaying by remember(mediaUrl) { mutableStateOf(true) }
+    var subtitlesEnabled by remember(mediaUrl) { mutableStateOf(true) }
 
     val player = remember(mediaUrl, subtitles) {
         val subtitleConfigs = subtitles.mapIndexed { index, subtitle ->
@@ -580,6 +584,10 @@ fun Media3PlayerScreen(
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(value: Boolean) {
+                isPlaying = value
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     playbackEnded = true
@@ -605,13 +613,23 @@ fun Media3PlayerScreen(
     }
 
     LaunchedEffect(player) {
+        var progressTick = 0
         while (true) {
-            delay(3000)
+            delay(500)
             val duration = player.duration
-            if (duration > 0L) {
-                val position = player.currentPosition.coerceAtLeast(0L)
-                onProgress(position, duration)
+            val position = player.currentPosition.coerceAtLeast(0L)
 
+            currentPositionMs = position
+            durationMs = duration.coerceAtLeast(0L)
+            isPlaying = player.isPlaying
+
+            progressTick += 1
+            if (duration > 0L && progressTick >= 6) {
+                onProgress(position, duration)
+                progressTick = 0
+            }
+
+            if (duration > 0L) {
                 val remaining = duration - position
                 val watchedRatio = position.toDouble() / duration.toDouble()
 
@@ -649,7 +667,8 @@ fun Media3PlayerScreen(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    useController = true
+                    useController = false
+                    controllerAutoShow = false
                     this.player = player
                     keepScreenOn = true
                 }
@@ -657,15 +676,113 @@ fun Media3PlayerScreen(
             update = { it.player = player }
         )
 
-        Text(
-            text = title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CinemaWhite,
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(22.dp)
-        )
+                .padding(24.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x66000000))
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+        }
+
+        if (!playbackEnded) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to Color(0xE6000000)
+                        )
+                    )
+                    .padding(horizontal = 34.dp, vertical = 24.dp)
+            ) {
+                val fraction = if (durationMs > 0L) {
+                    (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0x66FFFFFF))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(5.dp)
+                            .background(CinemaWhite)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PlayerControlButton(
+                        label = if (isPlaying) "Pause" else "Play",
+                        emphasized = true,
+                        onClick = {
+                            if (player.isPlaying) player.pause() else player.play()
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    PlayerControlButton(
+                        label = "-10s",
+                        onClick = {
+                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    PlayerControlButton(
+                        label = "+10s",
+                        onClick = {
+                            val target = player.currentPosition + 10_000L
+                            val limit = player.duration.takeIf { it > 0L } ?: target
+                            player.seekTo(target.coerceAtMost(limit))
+                        }
+                    )
+
+                    if (subtitles.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        PlayerControlButton(
+                            label = if (subtitlesEnabled) "CC On" else "CC Off",
+                            onClick = {
+                                subtitlesEnabled = !subtitlesEnabled
+                                player.trackSelectionParameters =
+                                    player.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(
+                                            C.TRACK_TYPE_TEXT,
+                                            !subtitlesEnabled
+                                        )
+                                        .build()
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Text(
+                        text = formatPlayerTime(currentPositionMs) +
+                            " / " + formatPlayerTime(durationMs),
+                        fontSize = 13.sp,
+                        color = CinemaSilver
+                    )
+                }
+            }
+        }
 
         if (playbackEnded || nearEndPrompt) {
             Box(
@@ -715,6 +832,51 @@ fun Media3PlayerScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerControlButton(
+    label: String,
+    emphasized: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    focused -> CinemaWhite
+                    emphasized -> Color(0xFFD7DCE2)
+                    else -> Color(0xCC222A32)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused || emphasized) CinemaBlack else CinemaWhite
+        )
+    }
+}
+
+private fun formatPlayerTime(valueMs: Long): String {
+    val totalSeconds = (valueMs.coerceAtLeast(0L) / 1000L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
     }
 }
 
