@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -623,6 +624,13 @@ private fun ThamerHomeCinemaApp() {
                         moviePlayback = request
                     }
                 },
+                onBrowseEpisodes = { providers, imdbId ->
+                    episodeBrowser = PlaybackRequest(
+                        media = currentMedia,
+                        providers = providers,
+                        imdbId = imdbId
+                    )
+                },
                 onPlayTrailer = { url ->
                     trailerPlayback = currentMedia.title to url
                 },
@@ -815,9 +823,9 @@ private fun RailItem(
                 }
             )
             .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { event ->
+            .onPreviewKeyEvent { event ->
                 if (
-                    event.type == KeyEventType.KeyUp &&
+                    event.type == KeyEventType.KeyDown &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
                         event.key == Key.NumPadEnter)
@@ -1028,9 +1036,9 @@ private fun ContinueWatchingCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
-            .onKeyEvent { event ->
+            .onPreviewKeyEvent { event ->
                 if (
-                    event.type == KeyEventType.KeyUp &&
+                    event.type == KeyEventType.KeyDown &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
                         event.key == Key.NumPadEnter)
@@ -1187,9 +1195,9 @@ private fun PosterCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
-            .onKeyEvent { event ->
+            .onPreviewKeyEvent { event ->
                 if (
-                    event.type == KeyEventType.KeyUp &&
+                    event.type == KeyEventType.KeyDown &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
                         event.key == Key.NumPadEnter)
@@ -1309,6 +1317,7 @@ private fun MovieDetailsScreen(
     media: MediaCard,
     isInMyList: Boolean,
     onPlay: (TmdbWatchProviders?, String?, StoredMedia?) -> Unit,
+    onBrowseEpisodes: (TmdbWatchProviders?, String?) -> Unit,
     onPlayTrailer: (String) -> Unit,
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
@@ -1585,6 +1594,13 @@ private fun MovieDetailsScreen(
                     emphasized = true,
                     onClick = { onPlay(watchProviders, externalImdbId, savedContinue) }
                 )
+                if (media.mediaType == "tv") {
+                    DetailsButton(
+                        label = "Seasons & Episodes",
+                        emphasized = false,
+                        onClick = { onBrowseEpisodes(watchProviders, externalImdbId) }
+                    )
+                }
                 DetailsButton(
                     label = if (trailerLoading) "Trailer..." else "Trailer",
                     emphasized = false,
@@ -1630,9 +1646,9 @@ private fun DetailsButton(
                 }
             )
             .onFocusChanged { focused = enabled && it.isFocused }
-            .onKeyEvent { event ->
+            .onPreviewKeyEvent { event ->
                 if (
-                    event.type == KeyEventType.KeyUp &&
+                    event.type == KeyEventType.KeyDown &&
                     (event.key == Key.DirectionCenter ||
                         event.key == Key.Enter ||
                         event.key == Key.NumPadEnter)
