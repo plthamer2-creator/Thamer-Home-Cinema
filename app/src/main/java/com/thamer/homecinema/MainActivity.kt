@@ -1897,6 +1897,51 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            Text(
+                text = "Recommended subtitles",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(8.dp))
+
+            val openSubtitlesInstalled = installedAddons.any {
+                it.id == "org.stremio.opensubtitlesv3"
+            }
+
+            DetailsButton(
+                label = if (openSubtitlesInstalled) {
+                    "OpenSubtitles v3 ✓"
+                } else if (addonBusy) {
+                    "Installing..."
+                } else {
+                    "Install OpenSubtitles v3"
+                },
+                emphasized = !openSubtitlesInstalled,
+                enabled = !openSubtitlesInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing OpenSubtitles v3..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://opensubtitles-v3.strem.io/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Could not install OpenSubtitles v3."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: OpenSubtitles v3"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(16.dp))
+
             Box(
                 modifier = Modifier
                     .width(760.dp)
@@ -1946,8 +1991,11 @@ private fun SettingsScreen(
                         val addon = AddonService.loadManifest(requestedUrl)
                         if (addon == null) {
                             addonStatus = "Could not load a compatible manifest."
-                        } else if ("stream" !in addon.resources) {
-                            addonStatus = "The addon loaded, but it does not expose a stream resource."
+                        } else if (
+                            "stream" !in addon.resources &&
+                            "subtitles" !in addon.resources
+                        ) {
+                            addonStatus = "The addon loaded, but it has no supported stream or subtitle resource."
                         } else {
                             installedAddons = (
                                 installedAddons.filterNot { it.id == addon.id } + addon
