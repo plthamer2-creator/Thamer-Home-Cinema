@@ -196,7 +196,7 @@ private fun SeasonChip(
             .background(
                 when {
                     focused -> CinemaWhite
-                    selected -> Color(0xFFD5DBE2)
+                    selected -> Color(0xFF303944)
                     else -> Color(0xCC1B232C)
                 }
             )
@@ -209,7 +209,7 @@ private fun SeasonChip(
             text = if (season.seasonNumber == 0) "Specials" else "Season ${season.seasonNumber}",
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (focused || selected) CinemaBlack else CinemaSilver
+            color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaSilver
         )
     }
 }
