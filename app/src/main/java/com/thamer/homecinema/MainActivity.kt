@@ -1596,7 +1596,7 @@ private fun MovieDetailsScreen(
                 )
                 if (media.mediaType == "tv") {
                     DetailsButton(
-                        label = "Seasons & Episodes",
+                        label = "Episodes",
                         emphasized = false,
                         onClick = { onBrowseEpisodes(watchProviders, externalImdbId) }
                     )
