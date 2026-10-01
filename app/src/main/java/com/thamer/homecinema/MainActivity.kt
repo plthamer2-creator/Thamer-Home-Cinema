@@ -1471,9 +1471,13 @@ private fun MovieDetailsScreen(
         ) {
             Text(
                 text = media.title,
-                fontSize = 42.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = if (media.title.length > 34) 34.sp else 42.sp,
+                lineHeight = if (media.title.length > 34) 39.sp else 48.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite
+                color = CinemaWhite,
+                modifier = Modifier.width(700.dp)
             )
             Spacer(Modifier.height(10.dp))
 
