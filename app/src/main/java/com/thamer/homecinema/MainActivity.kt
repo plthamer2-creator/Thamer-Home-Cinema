@@ -335,10 +335,14 @@ private fun ThamerHomeCinemaApp() {
         previewTrailerUrl = null
         val item = previewMedia ?: return@LaunchedEffect
         val id = item.tmdbId ?: return@LaunchedEffect
-        delay(900)
+        delay(1600)
         if (
             previewMedia?.tmdbId == id &&
-            selectedDestination != Destination.Settings
+            selectedDestination in setOf(
+                Destination.Home,
+                Destination.Movies,
+                Destination.TvShows
+            )
         ) {
             previewTrailerUrl = TmdbService.trailerUrl(
                 token = BuildConfig.TMDB_READ_TOKEN,
@@ -442,6 +446,9 @@ private fun ThamerHomeCinemaApp() {
                     backdropUrl = current.backdropUrl,
                     mediaType = current.mediaType,
                     imdbId = addonContentId,
+                    tmdbId = current.tmdbId,
+                    seasonNumber = request.seasonNumber,
+                    episodeNumber = request.episodeNumber,
                     providers = request.providers,
                     startPositionMs = savedProgress?.positionMs ?: 0L,
                     autoPlayBestSource = request.autoPlayBestSource,
@@ -718,7 +725,6 @@ private fun ThamerHomeCinemaApp() {
                             } else {
                                 MediaShelf(
                                     row = MediaRow("My List", myList),
-                                    onMediaFocus = { previewMedia = it },
                                     onMediaClick = { selectedMedia = it }
                                 )
                             }
@@ -730,7 +736,6 @@ private fun ThamerHomeCinemaApp() {
                                 onQueryChange = { searchQuery = it },
                                 results = searchResults,
                                 loading = searchLoading,
-                                onMediaFocus = { previewMedia = it },
                                 onMediaClick = { selectedMedia = it }
                             )
                         }
@@ -829,7 +834,7 @@ private fun RailItem(
     ) {
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
             color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
         )
@@ -1463,7 +1468,7 @@ private fun MovieDetailsScreen(
             )
             Spacer(Modifier.height(10.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(media.year, fontSize = 14.sp, color = CinemaMuted)
                 omdbRatings?.runtime?.let {
                     Text(it, fontSize = 14.sp, color = CinemaMuted)
@@ -1640,7 +1645,7 @@ private fun DetailsButton(
             }
             .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 11.dp)
     ) {
         Text(
             text = label,
