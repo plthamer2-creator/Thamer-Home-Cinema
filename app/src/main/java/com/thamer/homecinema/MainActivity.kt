@@ -842,6 +842,7 @@ private fun HeroHeader(
             previewTrailerUrl != null -> {
                 InlineTrailerPreview(
                     trailerUrl = previewTrailerUrl,
+                    fallbackImageUrl = previewMedia?.backdropUrl,
                     modifier = Modifier.fillMaxSize()
                 )
             }
