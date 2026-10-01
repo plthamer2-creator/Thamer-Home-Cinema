@@ -57,6 +57,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
@@ -69,10 +70,28 @@ import kotlinx.coroutines.delay
 @Composable
 fun InlineTrailerPreview(
     trailerUrl: String,
+    fallbackImageUrl: String? = null,
     modifier: Modifier = Modifier
 ) {
     val videoId = youtubeKey(trailerUrl) ?: return
     var playerView by remember(videoId) { mutableStateOf<YouTubePlayerView?>(null) }
+    var playbackFailed by remember(videoId) { mutableStateOf(false) }
+
+    if (playbackFailed) {
+        Box(
+            modifier = modifier.background(Color.Black)
+        ) {
+            if (fallbackImageUrl != null) {
+                AsyncImage(
+                    model = fallbackImageUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        return
+    }
 
     key(videoId) {
         AndroidView(
@@ -94,6 +113,13 @@ fun InlineTrailerPreview(
                         override fun onReady(youTubePlayer: YouTubePlayer) {
                             youTubePlayer.mute()
                             youTubePlayer.loadVideo(videoId, 0f)
+                        }
+
+                        override fun onError(
+                            youTubePlayer: YouTubePlayer,
+                            error: PlayerConstants.PlayerError
+                        ) {
+                            playbackFailed = true
                         }
                     }
 
