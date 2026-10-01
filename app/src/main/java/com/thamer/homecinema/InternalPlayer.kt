@@ -52,6 +52,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
@@ -592,6 +593,9 @@ fun Media3PlayerScreen(
     var isMuted by remember(mediaUrl) { mutableStateOf(false) }
     var qualityMode by remember(mediaUrl) { mutableStateOf("Auto") }
     var detectedVideoHeight by remember(mediaUrl) { mutableIntStateOf(0) }
+    var pictureSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
+    var audioSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
+    var subtitleSummary by remember(mediaUrl) { mutableStateOf("Off") }
 
     val player = remember(mediaUrl, subtitles) {
         val subtitleConfigs = subtitles.mapIndexed { index, subtitle ->
@@ -607,7 +611,11 @@ fun Media3PlayerScreen(
                 .build()
         }
 
-        ExoPlayer.Builder(context).build().apply {
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+
+        ExoPlayer.Builder(context, renderersFactory).build().apply {
+            setHandleAudioBecomingNoisy(true)
             setMediaItem(
                 MediaItem.Builder()
                     .setUri(mediaUrl)
@@ -660,6 +668,9 @@ fun Media3PlayerScreen(
             currentPositionMs = position
             durationMs = duration.coerceAtLeast(0L)
             detectedVideoHeight = player.videoSize.height
+            pictureSummary = currentPictureSummary(player, qualityMode)
+            audioSummary = currentAudioSummary(player, isMuted)
+            subtitleSummary = currentSubtitleSummary(player, subtitlesEnabled)
 
             progressTick += 1
             if (duration > 0L && progressTick >= 5) {
@@ -793,23 +804,17 @@ fun Media3PlayerScreen(
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = if (isMuted) "Sound Off" else "Sound On",
+                        label = "Audio · " + audioSummary,
                         onClick = {
                             isMuted = !isMuted
                             player.volume = if (isMuted) 0f else 1f
+                            audioSummary = currentAudioSummary(player, isMuted)
                         }
                     )
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = buildString {
-                            append(qualityMode)
-                            if (detectedVideoHeight > 0) {
-                                append(" · ")
-                                append(detectedVideoHeight)
-                                append("p")
-                            }
-                        },
+                        label = "Picture · " + pictureSummary,
                         onClick = {
                             qualityMode = when (qualityMode) {
                                 "Auto" -> "2160p"
@@ -819,13 +824,14 @@ fun Media3PlayerScreen(
                                 else -> "Auto"
                             }
                             applyVideoQuality(player, qualityMode)
+                            pictureSummary = currentPictureSummary(player, qualityMode)
                         }
                     )
 
                     if (subtitles.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         PlayerControlButton(
-                            label = if (subtitlesEnabled) "Subtitles On" else "Subtitles Off",
+                            label = "Subtitles · " + subtitleSummary,
                             onClick = {
                                 subtitlesEnabled = !subtitlesEnabled
                                 player.trackSelectionParameters =
@@ -836,6 +842,8 @@ fun Media3PlayerScreen(
                                             !subtitlesEnabled
                                         )
                                         .build()
+                                subtitleSummary =
+                                    currentSubtitleSummary(player, subtitlesEnabled)
                             }
                         )
                     }
@@ -933,6 +941,129 @@ private fun PlayerControlButton(
             color = if (focused) CinemaBlack else CinemaWhite
         )
     }
+}
+
+private fun currentPictureSummary(
+    player: ExoPlayer,
+    qualityMode: String
+): String {
+    var best: androidx.media3.common.Format? = null
+
+    player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+        .forEach { group ->
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val format = group.getTrackFormat(i)
+                    if (best == null || format.height > (best?.height ?: 0)) {
+                        best = format
+                    }
+                }
+            }
+        }
+
+    val format = best
+    val height = when {
+        player.videoSize.height > 0 -> player.videoSize.height
+        format?.height != null && format.height > 0 -> format.height
+        else -> 0
+    }
+
+    val resolution = when {
+        height >= 2160 -> "4K"
+        height >= 1440 -> "1440p"
+        height >= 1080 -> "1080p"
+        height >= 720 -> "720p"
+        height > 0 -> "${height}p"
+        else -> qualityMode
+    }
+
+    val mime = format?.sampleMimeType.orEmpty().lowercase()
+    val codecs = format?.codecs.orEmpty().lowercase()
+    val hdr = when {
+        "dolby-vision" in mime || "dvhe" in codecs || "dvh1" in codecs -> "DV"
+        format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
+        format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
+        else -> null
+    }
+
+    val codec = when {
+        "hevc" in mime || "h265" in codecs || "hev1" in codecs || "hvc1" in codecs -> "HEVC"
+        "av01" in codecs || "av1" in mime -> "AV1"
+        "avc" in mime || "h264" in codecs || "avc1" in codecs -> "H.264"
+        "vp9" in mime || "vp09" in codecs -> "VP9"
+        else -> null
+    }
+
+    return listOfNotNull(resolution, hdr, codec).joinToString(" ")
+        .ifBlank { qualityMode }
+}
+
+private fun currentAudioSummary(
+    player: ExoPlayer,
+    muted: Boolean
+): String {
+    if (muted) return "Muted"
+
+    var selected: androidx.media3.common.Format? = null
+    player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+        .forEach { group ->
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    selected = group.getTrackFormat(i)
+                    return@forEach
+                }
+            }
+        }
+
+    val format = selected ?: return "Auto"
+    val mime = format.sampleMimeType.orEmpty().lowercase()
+    val codecs = format.codecs.orEmpty().lowercase()
+
+    val audioType = when {
+        "eac3-joc" in mime || "joc" in codecs -> "Atmos"
+        "true-hd" in mime || "truehd" in codecs -> "TrueHD"
+        "dts" in mime && ("hd" in mime || "dts-hd" in codecs) -> "DTS-HD"
+        "dts" in mime -> "DTS"
+        "eac3" in mime || "ec-3" in codecs -> "DD+"
+        "ac3" in mime || "ac-3" in codecs -> "DD"
+        "aac" in mime -> "AAC"
+        "opus" in mime -> "Opus"
+        else -> "Audio"
+    }
+
+    val channels = when (format.channelCount) {
+        8 -> "7.1"
+        6 -> "5.1"
+        2 -> "2.0"
+        1 -> "1.0"
+        else -> if (format.channelCount > 0) "${format.channelCount}ch" else null
+    }
+
+    return listOfNotNull(audioType, channels).joinToString(" ")
+}
+
+private fun currentSubtitleSummary(
+    player: ExoPlayer,
+    enabled: Boolean
+): String {
+    if (!enabled) return "Off"
+
+    player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        .forEach { group ->
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val format = group.getTrackFormat(i)
+                    return format.label
+                        ?: format.language?.uppercase()
+                        ?: "On"
+                }
+            }
+        }
+
+    return "On"
 }
 
 private fun applyVideoQuality(player: ExoPlayer, mode: String) {
