@@ -593,13 +593,23 @@ private fun ThamerHomeCinemaApp() {
             MovieDetailsScreen(
                 media = currentMedia,
                 isInMyList = isInMyList,
-                onPlay = { providers, imdbId ->
+                onPlay = { providers, imdbId, saved ->
                     val request = PlaybackRequest(
                         media = currentMedia,
                         providers = providers,
-                        imdbId = imdbId
+                        imdbId = imdbId,
+                        seasonNumber = saved?.seasonNumber,
+                        episodeNumber = saved?.episodeNumber,
+                        episodeTitle = saved?.episodeTitle
                     )
-                    if (currentMedia.mediaType == "tv") {
+
+                    if (
+                        currentMedia.mediaType == "tv" &&
+                        saved?.seasonNumber != null &&
+                        saved.episodeNumber != null
+                    ) {
+                        moviePlayback = request
+                    } else if (currentMedia.mediaType == "tv") {
                         episodeBrowser = request
                     } else {
                         moviePlayback = request
@@ -1292,7 +1302,7 @@ private fun PosterCard(
 private fun MovieDetailsScreen(
     media: MediaCard,
     isInMyList: Boolean,
-    onPlay: (TmdbWatchProviders?, String?) -> Unit,
+    onPlay: (TmdbWatchProviders?, String?, StoredMedia?) -> Unit,
     onPlayTrailer: (String) -> Unit,
     onToggleMyList: () -> Unit,
     onBack: () -> Unit
@@ -1302,6 +1312,17 @@ private fun MovieDetailsScreen(
     var omdbRatings by remember(media.title, media.year, media.mediaType) { mutableStateOf<OmdbRatings?>(null) }
     var externalImdbId by remember(media.tmdbId, media.mediaType) { mutableStateOf<String?>(null) }
     var watchProviders by remember(media.tmdbId, media.mediaType) { mutableStateOf<TmdbWatchProviders?>(null) }
+    val context = LocalContext.current
+    var savedContinue by remember(media.tmdbId, media.mediaType, media.title) {
+        mutableStateOf(
+            AppStorage.findContinueWatching(
+                context = context,
+                tmdbId = media.tmdbId,
+                mediaType = media.mediaType,
+                title = media.title
+            )
+        )
+    }
 
     LaunchedEffect(media.tmdbId, media.mediaType) {
         val id = media.tmdbId
@@ -1535,10 +1556,28 @@ private fun MovieDetailsScreen(
             Spacer(Modifier.height(28.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val playLabel = when {
+                    media.mediaType == "tv" &&
+                        savedContinue?.seasonNumber != null &&
+                        savedContinue?.episodeNumber != null &&
+                        (savedContinue?.progressPercent ?: 0) > 0 ->
+                        "Resume S" + savedContinue!!.seasonNumber.toString().padStart(2, '0') +
+                            "E" + savedContinue!!.episodeNumber.toString().padStart(2, '0')
+
+                    media.mediaType == "tv" &&
+                        savedContinue?.seasonNumber != null &&
+                        savedContinue?.episodeNumber != null ->
+                        "Play S" + savedContinue!!.seasonNumber.toString().padStart(2, '0') +
+                            "E" + savedContinue!!.episodeNumber.toString().padStart(2, '0')
+
+                    media.mediaType == "tv" -> "Start S01E01"
+                    else -> "Play"
+                }
+
                 DetailsButton(
-                    label = "Play",
+                    label = playLabel,
                     emphasized = true,
-                    onClick = { onPlay(watchProviders, externalImdbId) }
+                    onClick = { onPlay(watchProviders, externalImdbId, savedContinue) }
                 )
                 DetailsButton(
                     label = if (trailerLoading) "Trailer..." else "Trailer",
