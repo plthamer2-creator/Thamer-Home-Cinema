@@ -970,10 +970,180 @@ private fun MediaShelf(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(row.items) { item ->
-                PosterCard(
-                    item = item,
-                    onFocus = { onMediaFocus(item) },
-                    onClick = { onMediaClick(item) }
+                if (row.title == "Continue Watching") {
+                    ContinueWatchingCard(
+                        item = item,
+                        onFocus = { onMediaFocus(item) },
+                        onClick = { onMediaClick(item) }
+                    )
+                } else {
+                    PosterCard(
+                        item = item,
+                        onFocus = { onMediaFocus(item) },
+                        onClick = { onMediaClick(item) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingCard(
+    item: MediaCard,
+    onFocus: () -> Unit = {},
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        if (focused) 1.045f else 1f,
+        label = "continueCardScale"
+    )
+
+    Column(
+        modifier = Modifier
+            .width(260.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
+            .onKeyEvent { event ->
+                if (
+                    event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.DirectionCenter ||
+                        event.key == Key.Enter ||
+                        event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(146.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF11161B))
+        ) {
+            val imageUrl = item.backdropUrl ?: item.posterUrl
+            if (imageUrl != null) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0x12000000),
+                            0.55f to Color(0x55000000),
+                            1f to Color(0xE6000000)
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CinemaWhite
+                )
+
+                Spacer(Modifier.height(3.dp))
+
+                val episodeLine = when {
+                    item.mediaType == "tv" &&
+                        item.seasonNumber != null &&
+                        item.episodeNumber != null -> {
+                        "S" + item.seasonNumber.toString().padStart(2, '0') +
+                            "E" + item.episodeNumber.toString().padStart(2, '0') +
+                            (item.episodeTitle?.let { " · $it" } ?: "")
+                    }
+                    else -> item.meta
+                }
+
+                Text(
+                    text = episodeLine,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    color = CinemaSilver
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                val stateLabel = when {
+                    item.progressPercent in 1..99 -> "Resume ${item.progressPercent}%"
+                    item.mediaType == "tv" &&
+                        item.progressPercent == 0 &&
+                        item.seasonNumber != null &&
+                        item.episodeNumber != null -> "Next episode"
+                    else -> "Continue watching"
+                }
+
+                Text(
+                    text = stateLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+            }
+
+            if (item.progressPercent in 1..99) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .background(Color(0x55000000))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(item.progressPercent / 100f)
+                            .height(5.dp)
+                            .background(CinemaWhite)
+                    )
+                }
+            }
+
+            if (
+                item.mediaType == "tv" &&
+                item.progressPercent == 0 &&
+                item.seasonNumber != null &&
+                item.episodeNumber != null
+            ) {
+                Text(
+                    text = "NEXT",
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xCC111820))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CinemaWhite
                 )
             }
         }
