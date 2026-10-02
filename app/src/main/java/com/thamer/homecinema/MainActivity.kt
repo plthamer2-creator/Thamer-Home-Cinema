@@ -2118,6 +2118,79 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(18.dp))
 
+            Text(
+                text = "Recommended streaming providers",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(8.dp))
+
+            val watchHubInstalled = installedAddons.any {
+                "watchhub" in it.id.lowercase() || "watchhub" in it.name.lowercase()
+            }
+            DetailsButton(
+                label = if (watchHubInstalled) "WatchHub ✓" else "Install WatchHub",
+                emphasized = !watchHubInstalled,
+                enabled = !watchHubInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing WatchHub..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://watchhub.strem.io/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Could not install WatchHub."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: ${addon.name}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            val publicDomainInstalled = installedAddons.any {
+                it.id == "org.stremio.pubdomainmovies" ||
+                    "public domain" in it.name.lowercase()
+            }
+            DetailsButton(
+                label = if (publicDomainInstalled) {
+                    "Public Domain Movies ✓"
+                } else {
+                    "Install Public Domain Movies"
+                },
+                emphasized = !publicDomainInstalled,
+                enabled = !publicDomainInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing Public Domain Movies..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Could not install Public Domain Movies."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: ${addon.name}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(18.dp))
+
             val streamProviders = installedAddons.filter { "stream" in it.resources }
             val subtitleProviders = installedAddons.filter { "subtitles" in it.resources }
 
