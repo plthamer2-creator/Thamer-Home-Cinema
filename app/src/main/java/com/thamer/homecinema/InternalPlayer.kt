@@ -562,6 +562,18 @@ fun SourceSelectionScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = CinemaWhite
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Providers: " + addonStreams
+                        .map { it.addonName }
+                        .distinct()
+                        .joinToString(" · "),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    color = CinemaMuted,
+                    modifier = Modifier.width(940.dp)
+                )
                 Spacer(Modifier.height(9.dp))
 
                 addonStreams.take(6).forEachIndexed { index, stream ->
