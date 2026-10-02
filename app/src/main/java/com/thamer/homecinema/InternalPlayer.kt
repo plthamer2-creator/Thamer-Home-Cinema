@@ -174,31 +174,6 @@ fun InternalTrailerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) {
-                    false
-                } else if (!controlsVisible) {
-                    controlsVisible = true
-                    controlsPulse += 1
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                            true
-                        }
-                        Key.DirectionRight -> {
-                            val target = player.currentPosition + 10_000L
-                            val limit = player.duration.takeIf { it > 0L } ?: target
-                            player.seekTo(target.coerceAtMost(limit))
-                            true
-                        }
-                        else -> true
-                    }
-                } else {
-                    controlsPulse += 1
-                    false
-                }
-            }
-            .focusable()
     ) {
         if (videoId != null) {
             AndroidView(
