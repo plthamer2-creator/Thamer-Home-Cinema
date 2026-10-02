@@ -58,6 +58,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -817,7 +818,6 @@ fun Media3PlayerScreen(
             trackSelectionParameters = trackSelectionParameters
                 .buildUpon()
                 .setPreferredTextLanguages("ar", "en")
-                .setSelectTextByDefault(true)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .build()
             setMediaItem(
@@ -1122,13 +1122,10 @@ fun Media3PlayerScreen(
                                     subtitleSummary.contains(subtitle.label, ignoreCase = true),
                                 onClick = {
                                     subtitlesEnabled = true
-                                    player.trackSelectionParameters =
-                                        player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                            .setPreferredTextLanguages(lang)
-                                            .setPreferredTextLabels(subtitle.label)
-                                            .build()
+                                    selectSubtitleTrack(
+                                        player = player,
+                                        subtitle = subtitle
+                                    )
                                     subtitleSummary = "$languageLabel · ${subtitle.label}"
                                     showSubtitlePicker = false
                                 }
@@ -1369,6 +1366,46 @@ private fun currentAudioSummary(
     }
 
     return listOfNotNull(audioType, channels).joinToString(" ")
+}
+
+private fun selectSubtitleTrack(
+    player: ExoPlayer,
+    subtitle: AddonSubtitle
+) {
+    val wantedLabel = subtitle.label.trim()
+    val wantedLanguage = normalizeLanguage(subtitle.language)
+
+    val textGroups = player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_TEXT }
+
+    textGroups.forEach { group ->
+        for (i in 0 until group.length) {
+            val format = group.getTrackFormat(i)
+            val sameLabel = !format.label.isNullOrBlank() &&
+                format.label.equals(wantedLabel, ignoreCase = true)
+            val sameLanguage = normalizeLanguage(format.language.orEmpty()) == wantedLanguage
+
+            if (sameLabel || (sameLanguage && wantedLabel.isBlank())) {
+                player.trackSelectionParameters =
+                    player.trackSelectionParameters
+                        .buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(
+                            TrackSelectionOverride(group.mediaTrackGroup, i)
+                        )
+                        .build()
+                return
+            }
+        }
+    }
+
+    // Fallback if the side-loaded track has not appeared in currentTracks yet.
+    player.trackSelectionParameters =
+        player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setPreferredTextLanguages(wantedLanguage)
+            .build()
 }
 
 private fun currentSubtitleSummary(
