@@ -44,6 +44,13 @@ data class RealDebridLibraryItem(
     val directUrl: String?
 )
 
+data class RealDebridResolvedLink(
+    val downloadUrl: String,
+    val filename: String?,
+    val mimeType: String?,
+    val fileSize: Long?
+)
+
 object RealDebridService {
     private const val OAUTH_BASE = "https://api.real-debrid.com/oauth/v2"
     private const val API_BASE = "https://api.real-debrid.com/rest/1.0"
@@ -236,6 +243,45 @@ object RealDebridService {
         }
 
         output.take(limit)
+    }
+
+    suspend fun unrestrictLink(
+        session: RealDebridSession,
+        link: String
+    ): RealDebridResolvedLink? = withContext(Dispatchers.IO) {
+        if (!link.startsWith("http://") && !link.startsWith("https://")) {
+            return@withContext null
+        }
+
+        val request = Request.Builder()
+            .url("$API_BASE/unrestrict/link")
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("accept", "application/json")
+            .post(
+                FormBody.Builder()
+                    .add("link", link)
+                    .build()
+            )
+            .build()
+
+        return@withContext try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val json = JSONObject(response.body?.string().orEmpty())
+                val download = json.optString("download")
+                    .takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    ?: return@use null
+
+                RealDebridResolvedLink(
+                    downloadUrl = download,
+                    filename = json.optString("filename").takeIf { it.isNotBlank() },
+                    mimeType = json.optString("mimeType").takeIf { it.isNotBlank() },
+                    fileSize = json.optLong("filesize", 0L).takeIf { it > 0L }
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun authedGet(token: String, url: String): String? {
