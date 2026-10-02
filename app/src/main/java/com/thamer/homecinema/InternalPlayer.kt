@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.thamer.homecinema
 
 import android.annotation.SuppressLint
