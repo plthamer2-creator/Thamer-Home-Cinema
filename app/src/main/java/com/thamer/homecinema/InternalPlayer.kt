@@ -60,8 +60,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -773,6 +776,9 @@ fun Media3PlayerScreen(
     var audioSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
     var subtitleSummary by remember(mediaUrl) { mutableStateOf("Auto") }
     var showSubtitlePicker by remember(mediaUrl) { mutableStateOf(false) }
+    var showAudioPicker by remember(mediaUrl) { mutableStateOf(false) }
+    var showPicturePicker by remember(mediaUrl) { mutableStateOf(false) }
+    var isBuffering by remember(mediaUrl) { mutableStateOf(false) }
     var subtitleSize by remember(mediaUrl) { mutableStateOf("Medium") }
     var subtitleColor by remember(mediaUrl) { mutableStateOf("White") }
     var subtitleBackground by remember(mediaUrl) { mutableStateOf("Off") }
@@ -817,8 +823,19 @@ fun Media3PlayerScreen(
         val mediaSourceFactory = DefaultMediaSourceFactory(context)
             .setDataSourceFactory(httpFactory)
 
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                30_000,
+                120_000,
+                1_500,
+                3_000
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
         ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .build()
             .apply {
             setHandleAudioBecomingNoisy(true)
@@ -892,11 +909,23 @@ fun Media3PlayerScreen(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_ENDED) {
                     playbackEnded = true
                     val duration = player.duration.coerceAtLeast(0L)
                     onProgress(duration, duration)
                 }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                pictureSummary = currentPictureSummary(player, qualityMode)
+                audioSummary = currentAudioSummary(player, isMuted)
+                subtitleSummary = currentSubtitleSummary(player, subtitlesEnabled)
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                detectedVideoHeight = videoSize.height
+                pictureSummary = currentPictureSummary(player, qualityMode)
             }
         }
         player.addListener(listener)
@@ -925,9 +954,6 @@ fun Media3PlayerScreen(
             currentPositionMs = position
             durationMs = duration.coerceAtLeast(0L)
             detectedVideoHeight = player.videoSize.height
-            pictureSummary = currentPictureSummary(player, qualityMode)
-            audioSummary = currentAudioSummary(player, isMuted)
-            subtitleSummary = currentSubtitleSummary(player, subtitlesEnabled)
 
             progressTick += 1
             if (duration > 0L && progressTick >= 4) {
@@ -1063,27 +1089,13 @@ fun Media3PlayerScreen(
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
                         label = "Audio · " + audioSummary,
-                        onClick = {
-                            isMuted = !isMuted
-                            player.volume = if (isMuted) 0f else 1f
-                            audioSummary = currentAudioSummary(player, isMuted)
-                        }
+                        onClick = { showAudioPicker = true }
                     )
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
                         label = "Picture · " + pictureSummary,
-                        onClick = {
-                            qualityMode = when (qualityMode) {
-                                "Auto" -> "2160p"
-                                "2160p" -> "1080p"
-                                "1080p" -> "720p"
-                                "720p" -> "Auto"
-                                else -> "Auto"
-                            }
-                            applyVideoQuality(player, qualityMode)
-                            pictureSummary = currentPictureSummary(player, qualityMode)
-                        }
+                        onClick = { showPicturePicker = true }
                     )
 
                     if (subtitles.isNotEmpty()) {
@@ -1104,6 +1116,55 @@ fun Media3PlayerScreen(
                     )
                 }
             }
+        }
+
+        if (isBuffering && !playbackEnded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xB3000000))
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Buffering...",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+            }
+        }
+
+        if (showAudioPicker) {
+            PlayerAudioPicker(
+                player = player,
+                currentSummary = audioSummary,
+                isMuted = isMuted,
+                onMutedChange = { muted ->
+                    isMuted = muted
+                    player.volume = if (muted) 0f else 1f
+                    audioSummary = currentAudioSummary(player, muted)
+                },
+                onSelected = {
+                    audioSummary = currentAudioSummary(player, isMuted)
+                    showAudioPicker = false
+                },
+                onDismiss = { showAudioPicker = false }
+            )
+        }
+
+        if (showPicturePicker) {
+            PlayerPicturePicker(
+                currentMode = qualityMode,
+                currentSummary = pictureSummary,
+                onSelect = { mode ->
+                    qualityMode = mode
+                    applyVideoQuality(player, mode)
+                    pictureSummary = currentPictureSummary(player, mode)
+                    showPicturePicker = false
+                },
+                onDismiss = { showPicturePicker = false }
+            )
         }
 
         if (showSubtitlePicker) {
@@ -1273,6 +1334,167 @@ fun Media3PlayerScreen(
                         TvActionButton(label = "Back", onClick = onBack)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerAudioPicker(
+    player: ExoPlayer,
+    currentSummary: String,
+    isMuted: Boolean,
+    onMutedChange: (Boolean) -> Unit,
+    onSelected: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val audioTracks = buildList {
+        player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_AUDIO }
+            .forEach { group ->
+                for (i in 0 until group.length) {
+                    val format = group.getTrackFormat(i)
+                    add(Triple(group, i, format))
+                }
+            }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x66000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(620.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xF511151A))
+                .padding(20.dp)
+        ) {
+            Column {
+                Text(
+                    text = "Audio",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Current: $currentSummary",
+                    fontSize = 12.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(12.dp))
+
+                SubtitleChoiceButton(
+                    label = if (isMuted) "Unmute" else "Mute",
+                    selected = isMuted,
+                    onClick = { onMutedChange(!isMuted) }
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    items(audioTracks) { item ->
+                        val group = item.first
+                        val index = item.second
+                        val format = item.third
+                        val language = format.language?.uppercase()?.takeIf { it.isNotBlank() } ?: "AUTO"
+                        val channels = when (format.channelCount) {
+                            8 -> "7.1"
+                            6 -> "5.1"
+                            2 -> "2.0"
+                            1 -> "1.0"
+                            else -> if (format.channelCount > 0) "${format.channelCount}ch" else ""
+                        }
+                        val label = listOfNotNull(
+                            format.label,
+                            language,
+                            channels.takeIf { it.isNotBlank() },
+                            format.sampleMimeType
+                        ).joinToString(" · ")
+
+                        SubtitleChoiceButton(
+                            label = label,
+                            selected = group.isTrackSelected(index),
+                            onClick = {
+                                player.trackSelectionParameters =
+                                    player.trackSelectionParameters
+                                        .buildUpon()
+                                        .setOverrideForType(
+                                            TrackSelectionOverride(group.mediaTrackGroup, index)
+                                        )
+                                        .build()
+                                onSelected()
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                SubtitleChoiceButton(
+                    label = "Close",
+                    selected = false,
+                    onClick = onDismiss
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPicturePicker(
+    currentMode: String,
+    currentSummary: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x66000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(520.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xF511151A))
+                .padding(20.dp)
+        ) {
+            Column {
+                Text(
+                    text = "Picture Quality",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Current: $currentSummary",
+                    fontSize = 12.sp,
+                    color = CinemaMuted
+                )
+                Spacer(Modifier.height(12.dp))
+
+                listOf("Auto", "2160p", "1080p", "720p").forEach { mode ->
+                    SubtitleChoiceButton(
+                        label = mode,
+                        selected = currentMode == mode,
+                        onClick = { onSelect(mode) }
+                    )
+                    Spacer(Modifier.height(7.dp))
+                }
+
+                SubtitleChoiceButton(
+                    label = "Close",
+                    selected = false,
+                    onClick = onDismiss
+                )
             }
         }
     }
