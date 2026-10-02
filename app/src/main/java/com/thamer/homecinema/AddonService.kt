@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -86,11 +87,70 @@ data class AddonSubtitle(
     val label: String
 )
 
+data class ProviderCatalogItem(
+    val id: String,
+    val name: String,
+    val manifestUrl: String,
+    val description: String
+)
+
 object AddonService {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(18, TimeUnit.SECONDS)
         .build()
+
+    suspend fun fetchOfficialStreamingCatalog(): List<ProviderCatalogItem> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("https://raw.githubusercontent.com/Stremio/stremio-official-addons/master/index.json")
+                .header("accept", "application/json")
+                .build()
+
+            return@withContext try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyList()
+                    val array = JSONArray(response.body?.string().orEmpty())
+                    buildList {
+                        for (i in 0 until array.length()) {
+                            val entry = array.optJSONObject(i) ?: continue
+                            val manifest = entry.optJSONObject("manifest") ?: continue
+                            val flags = entry.optJSONObject("flags")
+                            if (flags?.optBoolean("protected", false) == true) continue
+
+                            val resources = manifest.optJSONArray("resources")
+                            var supportsStream = false
+                            if (resources != null) {
+                                for (j in 0 until resources.length()) {
+                                    when (val resource = resources.opt(j)) {
+                                        is String -> if (resource == "stream") supportsStream = true
+                                        is JSONObject -> if (resource.optString("name") == "stream") supportsStream = true
+                                    }
+                                }
+                            }
+                            if (!supportsStream) continue
+
+                            val transportUrl = entry.optString("transportUrl")
+                                .takeIf { it.startsWith("https://") }
+                                ?: continue
+
+                            add(
+                                ProviderCatalogItem(
+                                    id = manifest.optString("id"),
+                                    name = manifest.optString("name").ifBlank {
+                                        manifest.optString("id")
+                                    },
+                                    manifestUrl = transportUrl,
+                                    description = manifest.optString("description")
+                                )
+                            )
+                        }
+                    }.distinctBy { it.id }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
 
     suspend fun loadManifest(url: String): InstalledAddon? = withContext(Dispatchers.IO) {
         val manifestUrl = normalizeManifestUrl(url) ?: return@withContext null
