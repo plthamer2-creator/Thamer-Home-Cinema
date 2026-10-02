@@ -939,9 +939,20 @@ fun Media3PlayerScreen(
     }
 
     BackHandler {
-        val duration = player.duration.coerceAtLeast(0L)
-        onProgress(player.currentPosition.coerceAtLeast(0L), duration)
-        onBack()
+        when {
+            showSubtitlePicker -> showSubtitlePicker = false
+            showAudioPicker -> showAudioPicker = false
+            showPicturePicker -> showPicturePicker = false
+            nearEndPrompt -> {
+                nearEndPrompt = false
+                autoNextCancelled = true
+            }
+            else -> {
+                val duration = player.duration.coerceAtLeast(0L)
+                onProgress(player.currentPosition.coerceAtLeast(0L), duration)
+                onBack()
+            }
+        }
     }
 
     LaunchedEffect(player) {
