@@ -270,7 +270,11 @@ fun SourceSelectionScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val installedAddons = remember { AppStorage.loadAddons(context) }
+    val installedAddons = remember {
+        AppStorage.loadAddons(context)
+            .filter { it.enabled }
+            .sortedByDescending { it.priority }
+    }
     var realDebridSession by remember { mutableStateOf(AppStorage.loadRealDebridSession(context)) }
     var realDebridConnected by remember { mutableStateOf(realDebridSession != null) }
     var resolvedExternalId by remember(imdbId, tmdbId, seasonNumber, episodeNumber) {
