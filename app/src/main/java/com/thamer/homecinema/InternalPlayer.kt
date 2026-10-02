@@ -274,20 +274,22 @@ fun SourceSelectionScreen(
         val current = realDebridSession
         if (current == null) {
             realDebridConnected = false
-        } else {
-            var active = current
-            if (
-                active.expiresAtMs > 0L &&
-                System.currentTimeMillis() >= active.expiresAtMs - 60_000L
-            ) {
-                RealDebridService.refreshSession(active)?.let { refreshed ->
-                    active = refreshed
-                    realDebridSession = refreshed
-                    AppStorage.saveRealDebridSession(context, refreshed)
-                }
-            }
-            realDebridConnected = RealDebridService.user(active) != null
+            return@LaunchedEffect
         }
+
+        var active: RealDebridSession = current
+        if (
+            active.expiresAtMs > 0L &&
+            System.currentTimeMillis() >= active.expiresAtMs - 60_000L
+        ) {
+            RealDebridService.refreshSession(active)?.let { refreshed ->
+                active = refreshed
+                realDebridSession = refreshed
+                AppStorage.saveRealDebridSession(context, refreshed)
+            }
+        }
+
+        realDebridConnected = RealDebridService.user(active) != null
     }
 
     LaunchedEffect(imdbId, tmdbId, mediaType, seasonNumber, episodeNumber) {
