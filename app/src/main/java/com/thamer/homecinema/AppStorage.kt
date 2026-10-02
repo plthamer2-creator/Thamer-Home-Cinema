@@ -108,7 +108,9 @@ object AppStorage {
                             baseUrl = o.optString("baseUrl"),
                             resources = jsonArrayToSet(o.optJSONArray("resources")),
                             types = jsonArrayToSet(o.optJSONArray("types")),
-                            idPrefixes = jsonArrayToSet(o.optJSONArray("idPrefixes"))
+                            idPrefixes = jsonArrayToSet(o.optJSONArray("idPrefixes")),
+                            enabled = if (o.has("enabled")) o.optBoolean("enabled", true) else true,
+                            priority = o.optInt("priority", 100)
                         )
                     )
                 }
@@ -164,6 +166,8 @@ object AppStorage {
                     put("resources", setToJsonArray(addon.resources))
                     put("types", setToJsonArray(addon.types))
                     put("idPrefixes", setToJsonArray(addon.idPrefixes))
+                    put("enabled", addon.enabled)
+                    put("priority", addon.priority)
                 }
             )
         }
