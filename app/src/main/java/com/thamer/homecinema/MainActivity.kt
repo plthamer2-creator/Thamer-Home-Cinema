@@ -2000,6 +2000,41 @@ private fun SettingsScreen(
                 }
             )
 
+            Spacer(Modifier.height(8.dp))
+
+            val arabicBundleInstalled = installedAddons.any {
+                "arabic" in it.name.lowercase() &&
+                    ("subtitle" in it.name.lowercase() || "subs" in it.name.lowercase())
+            }
+            DetailsButton(
+                label = if (arabicBundleInstalled) {
+                    "Arabic Subtitles Bundle ✓"
+                } else {
+                    "Install Arabic Subtitles Bundle"
+                },
+                emphasized = !arabicBundleInstalled,
+                enabled = !arabicBundleInstalled && !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Installing Arabic subtitle bundle..."
+                    scope.launch {
+                        val addon = AddonService.loadManifest(
+                            "https://arabic-subtitle-stremio.lovable.app/api/public/manifest.json"
+                        )
+                        if (addon == null) {
+                            addonStatus = "Arabic subtitle bundle is currently unavailable."
+                        } else {
+                            installedAddons = (
+                                installedAddons.filterNot { it.id == addon.id } + addon
+                            ).sortedBy { it.name.lowercase() }
+                            AppStorage.saveAddons(context, installedAddons)
+                            addonStatus = "Installed: ${addon.name}"
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
             Spacer(Modifier.height(16.dp))
 
             Box(
