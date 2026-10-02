@@ -2250,43 +2250,91 @@ private fun SettingsScreen(
 
                 Spacer(Modifier.height(8.dp))
 
-                installedAddons.forEach { addon ->
-                    Row(
-                        modifier = Modifier
-                            .width(760.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF12181E))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = addon.name,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CinemaWhite
+                installedAddons
+                    .sortedWith(
+                        compareByDescending<InstalledAddon> { it.enabled }
+                            .thenByDescending { it.priority }
+                            .thenBy { it.name.lowercase() }
+                    )
+                    .forEach { addon ->
+                        Row(
+                            modifier = Modifier
+                                .width(760.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (addon.enabled) Color(0xFF12181E)
+                                    else Color(0xFF0D1115)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = buildString {
+                                        append(addon.name)
+                                        if (!addon.enabled) append(" · Disabled")
+                                    },
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (addon.enabled) CinemaWhite else CinemaMuted
+                                )
+                                Text(
+                                    text = "Priority ${addon.priority} · v${addon.version} · ${addon.types.joinToString()} · ${addon.resources.joinToString()}",
+                                    fontSize = 11.sp,
+                                    color = CinemaMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            DetailsButton(
+                                label = if (addon.enabled) "Disable" else "Enable",
+                                emphasized = false,
+                                onClick = {
+                                    installedAddons = installedAddons.map {
+                                        if (it.id == addon.id) it.copy(enabled = !addon.enabled) else it
+                                    }
+                                    AppStorage.saveAddons(context, installedAddons)
+                                    addonStatus = if (addon.enabled) {
+                                        "Disabled: ${addon.name}"
+                                    } else {
+                                        "Enabled: ${addon.name}"
+                                    }
+                                }
                             )
-                            Text(
-                                text = "v${addon.version} · ${addon.types.joinToString()} · ${addon.resources.joinToString()}",
-                                fontSize = 11.sp,
-                                color = CinemaMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+
+                            Spacer(Modifier.width(8.dp))
+
+                            DetailsButton(
+                                label = "Priority +",
+                                emphasized = false,
+                                onClick = {
+                                    installedAddons = installedAddons.map {
+                                        if (it.id == addon.id) {
+                                            it.copy(priority = (it.priority + 10).coerceAtMost(200))
+                                        } else {
+                                            it
+                                        }
+                                    }
+                                    AppStorage.saveAddons(context, installedAddons)
+                                    addonStatus = "Priority raised: ${addon.name}"
+                                }
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            DetailsButton(
+                                label = "Remove",
+                                emphasized = false,
+                                onClick = {
+                                    installedAddons = installedAddons.filterNot { it.id == addon.id }
+                                    AppStorage.saveAddons(context, installedAddons)
+                                    addonStatus = "Removed: ${addon.name}"
+                                }
                             )
                         }
-
-                        DetailsButton(
-                            label = "Remove",
-                            emphasized = false,
-                            onClick = {
-                                installedAddons = installedAddons.filterNot { it.id == addon.id }
-                                AppStorage.saveAddons(context, installedAddons)
-                                addonStatus = "Removed: ${addon.name}"
-                            }
-                        )
+                        Spacer(Modifier.height(8.dp))
                     }
-                    Spacer(Modifier.height(8.dp))
-                }
             }
 
             Spacer(Modifier.height(26.dp))
