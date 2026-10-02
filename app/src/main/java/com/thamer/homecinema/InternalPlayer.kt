@@ -1,4 +1,4 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:androidx.media3.common.util.UnstableApi
 
 package com.thamer.homecinema
 
