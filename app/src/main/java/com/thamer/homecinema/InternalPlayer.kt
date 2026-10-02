@@ -4,6 +4,7 @@ package com.thamer.homecinema
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -64,6 +65,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
@@ -771,6 +773,11 @@ fun Media3PlayerScreen(
     var audioSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
     var subtitleSummary by remember(mediaUrl) { mutableStateOf("Auto") }
     var showSubtitlePicker by remember(mediaUrl) { mutableStateOf(false) }
+    var subtitleSize by remember(mediaUrl) { mutableStateOf("Medium") }
+    var subtitleColor by remember(mediaUrl) { mutableStateOf("White") }
+    var subtitleBackground by remember(mediaUrl) { mutableStateOf("Off") }
+    var subtitleFont by remember(mediaUrl) { mutableStateOf("Sans") }
+    var playerViewRef by remember(mediaUrl) { mutableStateOf<PlayerView?>(null) }
 
     val player = remember(mediaUrl, subtitles) {
         val orderedSubtitles = subtitles.sortedWith(
@@ -832,6 +839,52 @@ fun Media3PlayerScreen(
         }
     }
 
+    LaunchedEffect(
+        playerViewRef,
+        subtitleSize,
+        subtitleColor,
+        subtitleBackground,
+        subtitleFont
+    ) {
+        playerViewRef?.subtitleView?.apply {
+            setApplyEmbeddedStyles(false)
+            setApplyEmbeddedFontSizes(false)
+            setFractionalTextSize(
+                when (subtitleSize) {
+                    "Small" -> 0.040f
+                    "Large" -> 0.062f
+                    else -> 0.050f
+                }
+            )
+            setBottomPaddingFraction(0.08f)
+
+            val foreground = when (subtitleColor) {
+                "Yellow" -> android.graphics.Color.YELLOW
+                else -> android.graphics.Color.WHITE
+            }
+            val background = when (subtitleBackground) {
+                "Soft" -> 0x66000000
+                "Black" -> 0xCC000000.toInt()
+                else -> android.graphics.Color.TRANSPARENT
+            }
+            val typeface = when (subtitleFont) {
+                "Serif" -> Typeface.SERIF
+                else -> Typeface.SANS_SERIF
+            }
+
+            setStyle(
+                CaptionStyleCompat(
+                    foreground,
+                    background,
+                    android.graphics.Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    android.graphics.Color.BLACK,
+                    typeface
+                )
+            )
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(value: Boolean) {
@@ -865,7 +918,7 @@ fun Media3PlayerScreen(
     LaunchedEffect(player) {
         var progressTick = 0
         while (true) {
-            delay(1000)
+            delay(1500)
             val duration = player.duration
             val position = player.currentPosition.coerceAtLeast(0L)
 
@@ -877,7 +930,7 @@ fun Media3PlayerScreen(
             subtitleSummary = currentSubtitleSummary(player, subtitlesEnabled)
 
             progressTick += 1
-            if (duration > 0L && progressTick >= 5) {
+            if (duration > 0L && progressTick >= 4) {
                 onProgress(position, duration)
                 progressTick = 0
             }
@@ -924,6 +977,7 @@ fun Media3PlayerScreen(
                     controllerAutoShow = false
                     this.player = player
                     keepScreenOn = true
+                    playerViewRef = this
                 }
             }
         )
@@ -1085,6 +1139,43 @@ fun Media3PlayerScreen(
                         fontSize = 12.sp,
                         color = CinemaMuted
                     )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubtitleOptionChip(
+                            label = "Size: $subtitleSize",
+                            onClick = {
+                                subtitleSize = when (subtitleSize) {
+                                    "Small" -> "Medium"
+                                    "Medium" -> "Large"
+                                    else -> "Small"
+                                }
+                            }
+                        )
+                        SubtitleOptionChip(
+                            label = "Color: $subtitleColor",
+                            onClick = {
+                                subtitleColor = if (subtitleColor == "White") "Yellow" else "White"
+                            }
+                        )
+                        SubtitleOptionChip(
+                            label = "BG: $subtitleBackground",
+                            onClick = {
+                                subtitleBackground = when (subtitleBackground) {
+                                    "Off" -> "Soft"
+                                    "Soft" -> "Black"
+                                    else -> "Off"
+                                }
+                            }
+                        )
+                        SubtitleOptionChip(
+                            label = "Font: $subtitleFont",
+                            onClick = {
+                                subtitleFont = if (subtitleFont == "Sans") "Serif" else "Sans"
+                            }
+                        )
+                    }
+
                     Spacer(Modifier.height(12.dp))
 
                     SubtitleChoiceButton(
@@ -1184,6 +1275,44 @@ fun Media3PlayerScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SubtitleOptionChip(
+    label: String,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (focused) CinemaWhite else Color(0xFF252D35))
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (
+                    event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter ||
+                        event.key == Key.Enter ||
+                        event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused) CinemaBlack else CinemaWhite
+        )
     }
 }
 
