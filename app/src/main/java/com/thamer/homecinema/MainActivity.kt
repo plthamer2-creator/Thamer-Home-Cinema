@@ -1312,7 +1312,7 @@ private fun PosterCard(
             text = item.title,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = CinemaWhite
         )
@@ -1580,13 +1580,15 @@ private fun MovieDetailsScreen(
 
             Text(
                 text = media.overview,
-                fontSize = 17.sp,
-                lineHeight = 25.sp,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
                 color = CinemaMuted,
                 modifier = Modifier.width(620.dp)
             )
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(18.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val playLabel = when {
@@ -1679,7 +1681,7 @@ private fun DetailsButton(
             }
             .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
         Text(
             text = label,
