@@ -17,7 +17,9 @@ data class InstalledAddon(
     val baseUrl: String,
     val resources: Set<String>,
     val types: Set<String>,
-    val idPrefixes: Set<String>
+    val idPrefixes: Set<String>,
+    val enabled: Boolean = true,
+    val priority: Int = 100
 )
 
 data class AddonStream(
