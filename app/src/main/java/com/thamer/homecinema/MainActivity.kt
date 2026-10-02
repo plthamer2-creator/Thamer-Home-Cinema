@@ -2118,6 +2118,49 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(18.dp))
 
+            val streamProviders = installedAddons.filter { "stream" in it.resources }
+            val subtitleProviders = installedAddons.filter { "subtitles" in it.resources }
+
+            Text(
+                text = "Streaming providers",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (streamProviders.isEmpty()) {
+                    "No streaming providers installed."
+                } else {
+                    streamProviders.joinToString(" · ") { it.name }
+                },
+                fontSize = 12.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(760.dp)
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "Subtitle providers",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (subtitleProviders.isEmpty()) {
+                    "No subtitle providers installed."
+                } else {
+                    subtitleProviders.joinToString(" · ") { it.name }
+                },
+                fontSize = 12.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(760.dp)
+            )
+
+            Spacer(Modifier.height(18.dp))
+
             if (installedAddons.isEmpty()) {
                 Text(
                     text = "No addons installed.",
