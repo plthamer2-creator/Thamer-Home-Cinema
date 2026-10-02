@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -765,18 +768,32 @@ fun Media3PlayerScreen(
     var detectedVideoHeight by remember(mediaUrl) { mutableIntStateOf(0) }
     var pictureSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
     var audioSummary by remember(mediaUrl) { mutableStateOf("Detecting") }
-    var subtitleSummary by remember(mediaUrl) { mutableStateOf("Off") }
+    var subtitleSummary by remember(mediaUrl) { mutableStateOf("Auto") }
+    var showSubtitlePicker by remember(mediaUrl) { mutableStateOf(false) }
 
     val player = remember(mediaUrl, subtitles) {
-        val subtitleConfigs = subtitles.mapIndexed { index, subtitle ->
+        val orderedSubtitles = subtitles.sortedWith(
+            compareBy<AddonSubtitle> {
+                when (normalizeLanguage(it.language)) {
+                    "ar" -> 0
+                    "en" -> 1
+                    else -> 2
+                }
+            }.thenBy { it.addonName.lowercase() }
+                .thenBy { it.label.lowercase() }
+        )
+
+        val subtitleConfigs = orderedSubtitles.mapIndexed { index, subtitle ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
                 .setMimeType(subtitleMimeType(subtitle.url))
                 .setLanguage(normalizeLanguage(subtitle.language))
                 .setLabel(subtitle.label)
                 .setSelectionFlags(
-                    if (index == 0 &&
-                        subtitle.language.lowercase() in setOf("ar", "ara", "arabic")
-                    ) C.SELECTION_FLAG_DEFAULT else 0
+                    if (index == 0 && normalizeLanguage(subtitle.language) == "ar") {
+                        C.SELECTION_FLAG_DEFAULT
+                    } else {
+                        0
+                    }
                 )
                 .build()
         }
@@ -797,6 +814,12 @@ fun Media3PlayerScreen(
             .build()
             .apply {
             setHandleAudioBecomingNoisy(true)
+            trackSelectionParameters = trackSelectionParameters
+                .buildUpon()
+                .setPreferredTextLanguages("ar", "en")
+                .setSelectTextByDefault(true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
             setMediaItem(
                 MediaItem.Builder()
                     .setUri(mediaUrl)
@@ -1013,19 +1036,7 @@ fun Media3PlayerScreen(
                         Spacer(Modifier.width(8.dp))
                         PlayerControlButton(
                             label = "Subtitles · " + subtitleSummary,
-                            onClick = {
-                                subtitlesEnabled = !subtitlesEnabled
-                                player.trackSelectionParameters =
-                                    player.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(
-                                            C.TRACK_TYPE_TEXT,
-                                            !subtitlesEnabled
-                                        )
-                                        .build()
-                                subtitleSummary =
-                                    currentSubtitleSummary(player, subtitlesEnabled)
-                            }
+                            onClick = { showSubtitlePicker = true }
                         )
                     }
 
@@ -1037,6 +1048,93 @@ fun Media3PlayerScreen(
                         fontSize = 13.sp,
                         color = CinemaSilver
                     )
+                }
+            }
+        }
+
+        if (showSubtitlePicker) {
+            val orderedChoices = subtitles.sortedWith(
+                compareBy<AddonSubtitle> {
+                    when (normalizeLanguage(it.language)) {
+                        "ar" -> 0
+                        "en" -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.addonName.lowercase() }
+                    .thenBy { it.label.lowercase() }
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(620.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xF511151A))
+                    .padding(20.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Subtitles",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CinemaWhite
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Arabic is preferred, then English",
+                        fontSize = 12.sp,
+                        color = CinemaMuted
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    SubtitleChoiceButton(
+                        label = "Off",
+                        selected = !subtitlesEnabled,
+                        onClick = {
+                            subtitlesEnabled = false
+                            player.trackSelectionParameters =
+                                player.trackSelectionParameters
+                                    .buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                    .build()
+                            subtitleSummary = "Off"
+                            showSubtitlePicker = false
+                        }
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 390.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        items(orderedChoices.take(30)) { subtitle ->
+                            val lang = normalizeLanguage(subtitle.language)
+                            val languageLabel = when (lang) {
+                                "ar" -> "Arabic"
+                                "en" -> "English"
+                                else -> subtitle.language.uppercase()
+                            }
+
+                            SubtitleChoiceButton(
+                                label = "$languageLabel · ${subtitle.addonName} · ${subtitle.label}",
+                                selected = subtitlesEnabled &&
+                                    subtitleSummary.contains(subtitle.label, ignoreCase = true),
+                                onClick = {
+                                    subtitlesEnabled = true
+                                    player.trackSelectionParameters =
+                                        player.trackSelectionParameters
+                                            .buildUpon()
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                            .setPreferredTextLanguages(lang)
+                                            .setPreferredTextLabels(subtitle.label)
+                                            .build()
+                                    subtitleSummary = "$languageLabel · ${subtitle.label}"
+                                    showSubtitlePicker = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1089,6 +1187,54 @@ fun Media3PlayerScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SubtitleChoiceButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    focused -> CinemaWhite
+                    selected -> Color(0xFF303944)
+                    else -> Color(0xFF1D252D)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (
+                    event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter ||
+                        event.key == Key.Enter ||
+                        event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = if (selected) "✓ $label" else label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused) CinemaBlack else CinemaWhite
+        )
     }
 }
 
