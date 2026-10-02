@@ -371,8 +371,44 @@ fun SourceSelectionScreen(
                     subtitlesDeferred.awaitAll().flatten()
             }
 
-            addonStreams = result.first
+            val rawStreams = result.first
                 .distinctBy { it.url ?: it.externalUrl ?: it.youtubeId ?: it.title }
+
+            val rdSession = realDebridSession
+            val resolvedStreams = if (rdSession != null) {
+                coroutineScope {
+                    rawStreams.map { stream ->
+                        async {
+                            if (
+                                stream.url.isNullOrBlank() &&
+                                !stream.externalUrl.isNullOrBlank()
+                            ) {
+                                val resolved = RealDebridService.unrestrictLink(
+                                    session = rdSession,
+                                    link = stream.externalUrl!!
+                                )
+                                if (resolved != null) {
+                                    stream.copy(
+                                        url = resolved.downloadUrl,
+                                        title = resolved.filename ?: stream.title,
+                                        sizeBytes = resolved.fileSize ?: stream.sizeBytes,
+                                        sourceKind = "rd-resolved",
+                                        rdCached = true
+                                    )
+                                } else {
+                                    stream
+                                }
+                            } else {
+                                stream
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } else {
+                rawStreams
+            }
+
+            addonStreams = resolvedStreams
                 .sortedWith(
                     compareByDescending<AddonStream> { it.rdCached && it.playableInApp }
                         .thenByDescending { it.playableInApp }
@@ -382,7 +418,7 @@ fun SourceSelectionScreen(
                         .thenByDescending { it.sizeBytes ?: 0L }
                         .thenBy { it.rdDownload }
                 )
-                .take(20)
+                .take(30)
 
             addonSubtitles = result.second
                 .distinctBy { subtitle ->
@@ -521,7 +557,7 @@ fun SourceSelectionScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = if (realDebridConnected) "Real-Debrid connected" else "Real-Debrid not connected",
+                    text = if (realDebridConnected) "Real-Debrid connected · auto-resolve on" else "Real-Debrid not connected",
                     fontSize = 12.sp,
                     color = if (realDebridConnected) CinemaWhite else CinemaMuted
                 )
@@ -546,7 +582,7 @@ fun SourceSelectionScreen(
                 Spacer(Modifier.height(12.dp))
             } else if (addonStreams.isNotEmpty()) {
                 Text(
-                    text = "Best available sources",
+                    text = "Available sources",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CinemaWhite
@@ -761,6 +797,7 @@ private fun SourceButton(
                         when (stream.sourceKind) {
                             "youtube" -> "YouTube"
                             "external" -> "External"
+                            "rd-resolved" -> "RD resolved"
                             else -> stream.sourceKind
                         }
                     )
