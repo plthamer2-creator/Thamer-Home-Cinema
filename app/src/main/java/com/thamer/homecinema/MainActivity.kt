@@ -2126,6 +2126,42 @@ private fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
 
+            DetailsButton(
+                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",
+                emphasized = true,
+                enabled = !addonBusy,
+                onClick = {
+                    addonBusy = true
+                    addonStatus = "Loading official provider catalog..."
+                    scope.launch {
+                        val catalog = AddonService.fetchOfficialStreamingCatalog()
+                        var installedCount = 0
+                        var working = installedAddons
+
+                        catalog.forEach { item ->
+                            val addon = AddonService.loadManifest(item.manifestUrl)
+                            if (addon != null && "stream" in addon.resources) {
+                                working = (
+                                    working.filterNot { it.id == addon.id } + addon
+                                ).sortedBy { it.name.lowercase() }
+                                installedCount += 1
+                            }
+                        }
+
+                        installedAddons = working
+                        AppStorage.saveAddons(context, installedAddons)
+                        addonStatus = if (installedCount > 0) {
+                            "Installed/updated $installedCount official streaming providers."
+                        } else {
+                            "No additional official streaming providers were available."
+                        }
+                        addonBusy = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             val watchHubInstalled = installedAddons.any {
                 "watchhub" in it.id.lowercase() || "watchhub" in it.name.lowercase()
             }
