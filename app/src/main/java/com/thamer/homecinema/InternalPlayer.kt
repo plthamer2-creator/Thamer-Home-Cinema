@@ -174,6 +174,31 @@ fun InternalTrailerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else if (!controlsVisible) {
+                    controlsVisible = true
+                    controlsPulse += 1
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            val target = player.currentPosition + 10_000L
+                            val limit = player.duration.takeIf { it > 0L } ?: target
+                            player.seekTo(target.coerceAtMost(limit))
+                            true
+                        }
+                        else -> true
+                    }
+                } else {
+                    controlsPulse += 1
+                    false
+                }
+            }
+            .focusable()
     ) {
         if (videoId != null) {
             AndroidView(
@@ -784,6 +809,8 @@ fun Media3PlayerScreen(
     var subtitleBackground by remember(mediaUrl) { mutableStateOf("Off") }
     var subtitleFont by remember(mediaUrl) { mutableStateOf("Sans") }
     var playerViewRef by remember(mediaUrl) { mutableStateOf<PlayerView?>(null) }
+    var controlsVisible by remember(mediaUrl) { mutableStateOf(true) }
+    var controlsPulse by remember(mediaUrl) { mutableIntStateOf(0) }
 
     val player = remember(mediaUrl, subtitles) {
         val orderedSubtitles = subtitles.sortedWith(
@@ -938,6 +965,18 @@ fun Media3PlayerScreen(
         }
     }
 
+    LaunchedEffect(controlsVisible, controlsPulse, showSubtitlePicker, showAudioPicker, showPicturePicker) {
+        if (
+            controlsVisible &&
+            !showSubtitlePicker &&
+            !showAudioPicker &&
+            !showPicturePicker
+        ) {
+            delay(4500)
+            controlsVisible = false
+        }
+    }
+
     BackHandler {
         when {
             showSubtitlePicker -> showSubtitlePicker = false
@@ -947,6 +986,7 @@ fun Media3PlayerScreen(
                 nearEndPrompt = false
                 autoNextCancelled = true
             }
+            controlsVisible -> controlsVisible = false
             else -> {
                 val duration = player.duration.coerceAtLeast(0L)
                 onProgress(player.currentPosition.coerceAtLeast(0L), duration)
@@ -1019,23 +1059,28 @@ fun Media3PlayerScreen(
             }
         )
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(24.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0x66000000))
-                .padding(horizontal = 12.dp, vertical = 7.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite
-            )
+        if (controlsVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(horizontal = 32.dp, vertical = 26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x52000000))
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CinemaWhite,
+                    modifier = Modifier.width(760.dp)
+                )
+            }
         }
 
-        if (!playbackEnded) {
+        if (!playbackEnded && controlsVisible) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1043,11 +1088,35 @@ fun Media3PlayerScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            1f to Color(0xE6000000)
+                            0.35f to Color(0x33000000),
+                            1f to Color(0xF2000000)
                         )
                     )
-                    .padding(horizontal = 34.dp, vertical = 24.dp)
+                    .padding(horizontal = 42.dp, vertical = 28.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CinemaWhite,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatPlayerTime(currentPositionMs) +
+                            " / " + formatPlayerTime(durationMs),
+                        fontSize = 13.sp,
+                        color = CinemaSilver
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
                 val fraction = if (durationMs > 0L) {
                     (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 } else 0f
@@ -1074,7 +1143,7 @@ fun Media3PlayerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PlayerControlButton(
-                        label = if (isPlaying) "Pause" else "Play",
+                        label = if (isPlaying) "❚❚  Pause" else "▶  Play",
                         emphasized = true,
                         onClick = {
                             if (player.isPlaying) player.pause() else player.play()
@@ -1082,14 +1151,14 @@ fun Media3PlayerScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "-10s",
+                        label = "↶ 10",
                         onClick = {
                             player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
                         }
                     )
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "+10s",
+                        label = "10 ↷",
                         onClick = {
                             val target = player.currentPosition + 10_000L
                             val limit = player.duration.takeIf { it > 0L } ?: target
@@ -1099,32 +1168,25 @@ fun Media3PlayerScreen(
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "Audio · " + audioSummary,
+                        label = "Audio  ·  " + audioSummary,
                         onClick = { showAudioPicker = true }
                     )
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "Picture · " + pictureSummary,
+                        label = "Video  ·  " + pictureSummary,
                         onClick = { showPicturePicker = true }
                     )
 
                     if (subtitles.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         PlayerControlButton(
-                            label = "Subtitles · " + subtitleSummary,
+                            label = "CC  ·  " + subtitleSummary,
                             onClick = { showSubtitlePicker = true }
                         )
                     }
 
                     Spacer(Modifier.weight(1f))
-
-                    Text(
-                        text = formatPlayerTime(currentPositionMs) +
-                            " / " + formatPlayerTime(durationMs),
-                        fontSize = 13.sp,
-                        color = CinemaSilver
-                    )
                 }
             }
         }
@@ -1607,18 +1669,31 @@ private fun PlayerControlButton(
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
                     focused -> CinemaWhite
                     emphasized -> Color(0xE62A323B)
-                    else -> Color(0xCC222A32)
+                    else -> Color(0xD9222A32)
                 }
             )
             .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (
+                    event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter ||
+                        event.key == Key.Enter ||
+                        event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp)
+            .padding(horizontal = 15.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
