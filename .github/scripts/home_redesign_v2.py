@@ -82,7 +82,7 @@ p = p.replace('.width(590.dp)\n                .padding(start = 38.dp, bottom = 
 p = p.replace('fontSize = 10.sp,\n                letterSpacing = 4.6.sp', 'fontSize = 11.sp,\n                letterSpacing = 5.2.sp', 1)
 
 # Home headline deliberately breaks onto two lines for a premium composition.
-p = p.replace('?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label', '?: if (destination == Destination.Home) "Your cinema.\nYour way." else destination.label', 1)
+p = p.replace('?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label', '?: if (destination == Destination.Home) "Your cinema.\\nYour way." else destination.label', 1)
 p = p.replace('else -> 34.sp', 'else -> if (destination == Destination.Home) 42.sp else 34.sp', 1)
 p = p.replace('else -> 39.sp', 'else -> if (destination == Destination.Home) 46.sp else 39.sp', 1)
 p = p.replace('modifier = Modifier.width(560.dp)', 'modifier = Modifier.width(620.dp)', 1)
