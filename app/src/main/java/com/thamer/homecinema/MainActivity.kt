@@ -1,9 +1,10 @@
 package com.thamer.homecinema
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
@@ -238,6 +240,7 @@ private fun ThamerHomeCinemaApp() {
     var previewMedia by remember { mutableStateOf<MediaCard?>(null) }
     var previewTrailerUrl by remember { mutableStateOf<String?>(null) }
     var processedCompletionKeys by remember { mutableStateOf(setOf<String>()) }
+    var providerSetupUrl by remember { mutableStateOf<String?>(null) }
 
     var rows by remember {
         mutableStateOf(
@@ -376,6 +379,27 @@ private fun ThamerHomeCinemaApp() {
             )
     ) {
         when {
+            providerSetupUrl != null -> {
+                ProviderSetupWebScreen(
+                    url = providerSetupUrl!!,
+                    onManifestDetected = { manifestUrl ->
+                        scope.launch {
+                            val addon = AddonService.loadManifest(manifestUrl)
+                            if (addon != null && "stream" in addon.resources) {
+                                val current = AppStorage.loadAddons(context)
+                                AppStorage.saveAddons(
+                                    context,
+                                    (current.filterNot { it.id == addon.id } + addon)
+                                        .sortedBy { it.name.lowercase() }
+                                )
+                                providerSetupUrl = null
+                            }
+                        }
+                    },
+                    onBack = { providerSetupUrl = null }
+                )
+            }
+
             trailerPlayback != null -> {
                 val (title, url) = trailerPlayback!!
                 InternalTrailerScreen(
@@ -756,7 +780,8 @@ private fun ThamerHomeCinemaApp() {
                             onClearContinueWatching = {
                                 AppStorage.clearContinueWatching(context)
                                 continueWatchingItems = emptyList()
-                            }
+                            },
+                            onConfigureProvider = { providerSetupUrl = it }
                         )
                     }
                 }
@@ -1829,10 +1854,85 @@ private fun EmptyMyListScreen() {
 }
 
 @Composable
+private fun ProviderSetupWebScreen(
+    url: String,
+    onManifestDetected: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var webViewRef by remember(url) { mutableStateOf<WebView?>(null) }
+
+    BackHandler {
+        val view = webViewRef
+        if (view != null && view.canGoBack()) view.goBack() else onBack()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    webViewRef = this
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val target = request?.url?.toString().orEmpty()
+                            if (target.startsWith("stremio://")) {
+                                val manifest = target.replaceFirst("stremio://", "https://")
+                                if (manifest.contains("manifest.json")) {
+                                    onManifestDetected(manifest)
+                                    return true
+                                }
+                            }
+                            return false
+                        }
+                    }
+                    loadUrl(url)
+                }
+            },
+            update = { view ->
+                webViewRef = view
+                if (view.url.isNullOrBlank()) view.loadUrl(url)
+            }
+        )
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DetailsButton(
+                label = "Back",
+                emphasized = false,
+                onClick = {
+                    val view = webViewRef
+                    if (view != null && view.canGoBack()) view.goBack() else onBack()
+                }
+            )
+            DetailsButton(
+                label = "Close",
+                emphasized = false,
+                onClick = onBack
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingsScreen(
     continueCount: Int,
     myListCount: Int,
-    onClearContinueWatching: () -> Unit
+    onClearContinueWatching: () -> Unit,
+    onConfigureProvider: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2154,9 +2254,7 @@ private fun SettingsScreen(
                     label = if (aioStreamsInstalled) "Reconfigure" else "Configure",
                     emphasized = !aioStreamsInstalled,
                     onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://aiostreams.elfhosted.com/stremio/configure"))
-                        )
+                        onConfigureProvider("https://aiostreams.elfhosted.com/stremio/configure")
                     }
                 )
             }
@@ -2182,9 +2280,7 @@ private fun SettingsScreen(
                     label = if (mediaFusionInstalled) "Reconfigure" else "Configure",
                     emphasized = !mediaFusionInstalled,
                     onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://mediafusion.elfhosted.com/app"))
-                        )
+                        onConfigureProvider("https://mediafusion.elfhosted.com/app")
                     }
                 )
             }
@@ -2210,9 +2306,7 @@ private fun SettingsScreen(
                     label = if (cometInstalled) "Reconfigure" else "Configure",
                     emphasized = !cometInstalled,
                     onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://cometnet.elfhosted.com/configure"))
-                        )
+                        onConfigureProvider("https://cometnet.elfhosted.com/configure")
                     }
                 )
             }
