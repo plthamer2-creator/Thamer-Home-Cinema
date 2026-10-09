@@ -11,7 +11,6 @@ permissions:
 
 jobs:
   patch:
-    if: github.event.head_commit.message == 'Add provider setup patch workflow'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,26 +30,18 @@ jobs:
                   'import android.content.Context\nimport android.content.Intent\nimport android.net.Uri\nimport android.os.Bundle'
               )
 
-          marker = '''            Text(
-                text = "Recommended streaming providers",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaSilver
-            )
-            Spacer(Modifier.height(8.dp))
+          if 'val aioStreamsInstalled = installedAddons.any' not in text:
+              needle = '            Spacer(Modifier.height(8.dp))\n\n            DetailsButton(\n                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",'
+              start = text.find('                text = "Recommended streaming providers",')
+              if start < 0:
+                  raise SystemExit('Recommended streaming providers heading not found')
+              insert_at = text.find(needle, start)
+              if insert_at < 0:
+                  raise SystemExit('Official provider button marker not found')
 
-            DetailsButton(
-                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",'''
-
-          replacement = '''            Text(
-                text = "Recommended streaming providers",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaSilver
-            )
-            Spacer(Modifier.height(6.dp))
+              provider_ui = '''            Spacer(Modifier.height(6.dp))
             Text(
-                text = "Configure Real-Debrid on the provider page, copy the generated Manifest URL, paste it in the Addon field above, then install it. App Real-Debrid remains connected as a second resolver layer.",
+                text = "Configure Real-Debrid on the provider page, copy the generated Manifest URL, paste it in the Addon field above, then install it. App Real-Debrid stays connected as a second resolver layer.",
                 fontSize = 12.sp,
                 color = CinemaMuted,
                 modifier = Modifier.width(760.dp)
@@ -67,7 +58,7 @@ jobs:
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AIOStreams", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
                     Text(
-                        if (aioStreamsInstalled) "Installed ✓ · configure provider-side Real-Debrid as needed" else "Aggregator · configure Real-Debrid on provider page",
+                        if (aioStreamsInstalled) "Installed ✓ · provider manifest active" else "Aggregator · configure provider-side Real-Debrid",
                         fontSize = 11.sp,
                         color = CinemaMuted
                     )
@@ -95,7 +86,7 @@ jobs:
                 Column(modifier = Modifier.weight(1f)) {
                     Text("MediaFusion", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
                     Text(
-                        if (mediaFusionInstalled) "Installed ✓ · provider manifest active" else "Multi-source provider · supports Real-Debrid configuration",
+                        if (mediaFusionInstalled) "Installed ✓ · provider manifest active" else "Multi-source provider · supports Real-Debrid",
                         fontSize = 11.sp,
                         color = CinemaMuted
                     )
@@ -123,7 +114,7 @@ jobs:
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Comet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
                     Text(
-                        if (cometInstalled) "Installed ✓ · provider manifest active" else "Fast debrid provider · supports cached-only and quality filters",
+                        if (cometInstalled) "Installed ✓ · provider manifest active" else "Fast debrid provider · cached-only and quality filters",
                         fontSize = 11.sp,
                         color = CinemaMuted
                     )
@@ -141,13 +132,8 @@ jobs:
 
             Spacer(Modifier.height(12.dp))
 
-            DetailsButton(
-                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",'''
-
-          if 'val aioStreamsInstalled = installedAddons.any' not in text:
-              if marker not in text:
-                  raise SystemExit('Provider section marker not found')
-              text = text.replace(marker, replacement, 1)
+'''
+              text = text[:insert_at] + provider_ui + text[insert_at:]
 
           path.write_text(text, encoding='utf-8')
       - name: Commit patch
