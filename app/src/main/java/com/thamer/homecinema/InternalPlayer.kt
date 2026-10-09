@@ -397,7 +397,6 @@ fun SourceSelectionScreen(
                         .thenByDescending { it.sizeBytes ?: 0L }
                         .thenBy { it.rdDownload }
                 )
-                .take(30)
 
             addonSubtitles = result.second
                 .distinctBy { subtitle ->
@@ -580,27 +579,33 @@ fun SourceSelectionScreen(
                 )
                 Spacer(Modifier.height(9.dp))
 
-                addonStreams.take(6).forEachIndexed { index, stream ->
-                    SourceButton(
-                        stream = stream,
-                        emphasized = false,
-                        onClick = {
-                            when {
-                                stream.playableInApp -> directPlayback = stream
-                                !stream.externalUrl.isNullOrBlank() -> {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                Uri.parse(stream.externalUrl)
+                LazyColumn(
+                    modifier = Modifier
+                        .width(960.dp)
+                        .heightIn(max = 390.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    items(addonStreams) { stream ->
+                        SourceButton(
+                            stream = stream,
+                            emphasized = false,
+                            onClick = {
+                                when {
+                                    stream.playableInApp -> directPlayback = stream
+                                    !stream.externalUrl.isNullOrBlank() -> {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(stream.externalUrl)
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
                             }
-                        }
-                    )
-                    Spacer(Modifier.height(7.dp))
+                        )
+                    }
                 }
 
                 if (addonSubtitles.isNotEmpty()) {
