@@ -1,0 +1,33 @@
+name: Add Subtitle Sync
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/add-subtitle-sync.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Apply subtitle sync patch
+        run: python .github/scripts/add_subtitle_sync.py
+      - name: Build debug app
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/thamer/homecinema/InternalPlayer.kt
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Add subtitle timing controls"
+            git push origin master
+          fi
