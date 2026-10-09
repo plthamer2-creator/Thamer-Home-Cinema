@@ -5,6 +5,7 @@ on:
     branches: [ master ]
     paths:
       - '.github/workflows/home-redesign-v2.yml'
+      - '.github/scripts/home_redesign_v2.py'
 
 permissions:
   contents: write
