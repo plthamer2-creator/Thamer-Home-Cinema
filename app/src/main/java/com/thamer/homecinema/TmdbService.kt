@@ -85,6 +85,34 @@ object TmdbService {
     suspend fun popularTv(token: String): List<TmdbMedia> =
         fetchList("/tv/popular", token, "tv")
 
+    suspend fun nowPlayingMovies(token: String): List<TmdbMedia> =
+        fetchList("/movie/now_playing", token, "movie")
+
+    suspend fun topRatedMovies(token: String): List<TmdbMedia> =
+        fetchList("/movie/top_rated", token, "movie")
+
+    suspend fun onTheAirTv(token: String): List<TmdbMedia> =
+        fetchList("/tv/on_the_air", token, "tv")
+
+    suspend fun topRatedTv(token: String): List<TmdbMedia> =
+        fetchList("/tv/top_rated", token, "tv")
+
+    suspend fun discoverMoviesByGenre(token: String, genreId: Int): List<TmdbMedia> =
+        fetchList(
+            path = "/discover/movie",
+            token = token,
+            fallbackType = "movie",
+            extraQuery = "&sort_by=popularity.desc&include_adult=false&with_genres=$genreId"
+        )
+
+    suspend fun discoverTvByGenre(token: String, genreId: Int): List<TmdbMedia> =
+        fetchList(
+            path = "/discover/tv",
+            token = token,
+            fallbackType = "tv",
+            extraQuery = "&sort_by=popularity.desc&include_adult=false&with_genres=$genreId"
+        )
+
     suspend fun searchMulti(token: String, query: String): List<TmdbMedia> =
         fetchList(
             path = "/search/multi",

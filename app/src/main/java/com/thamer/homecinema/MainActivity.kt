@@ -69,6 +69,8 @@ import com.thamer.homecinema.ui.theme.CinemaWhite
 import com.thamer.homecinema.ui.theme.ThamerHomeCinemaTheme
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -246,10 +248,28 @@ private fun ThamerHomeCinemaApp() {
         mutableStateOf(
             listOf(
                 MediaRow("Continue Watching", continueWatchingItems),
+                MediaRow("New Movies", emptyList()),
                 MediaRow("Trending Movies", emptyList()),
                 MediaRow("Popular Movies", emptyList()),
+                MediaRow("Top Rated Movies", emptyList()),
+                MediaRow("Action Movies", emptyList()),
+                MediaRow("Adventure Movies", emptyList()),
+                MediaRow("Comedy Movies", emptyList()),
+                MediaRow("Crime Movies", emptyList()),
+                MediaRow("Drama Movies", emptyList()),
+                MediaRow("Horror Movies", emptyList()),
+                MediaRow("Sci-Fi Movies", emptyList()),
+                MediaRow("Thriller Movies", emptyList()),
+                MediaRow("New TV Shows", emptyList()),
                 MediaRow("Trending TV Shows", emptyList()),
-                MediaRow("Popular TV Shows", emptyList())
+                MediaRow("Popular TV Shows", emptyList()),
+                MediaRow("Top Rated TV Shows", emptyList()),
+                MediaRow("Action & Adventure TV", emptyList()),
+                MediaRow("Comedy TV", emptyList()),
+                MediaRow("Crime TV", emptyList()),
+                MediaRow("Drama TV", emptyList()),
+                MediaRow("Mystery TV", emptyList()),
+                MediaRow("Sci-Fi & Fantasy TV", emptyList())
             )
         )
     }
@@ -263,44 +283,40 @@ private fun ThamerHomeCinemaApp() {
             catalogLoading = false
             catalogError = "TMDb token is missing. Check local.properties and rebuild the app."
         } else {
-            val trending = runCatching {
-                TmdbService.trendingMovies(token).map { it.toMediaCard() }
-            }.getOrDefault(emptyList())
-
-            val popular = runCatching {
-                TmdbService.popularMovies(token).map { it.toMediaCard() }
-            }.getOrDefault(emptyList())
-
-            val tv = runCatching {
-                TmdbService.trendingTv(token).map { it.toMediaCard() }
-            }.getOrDefault(emptyList())
-
-            val popularTv = runCatching {
-                TmdbService.popularTv(token).map { it.toMediaCard() }
-            }.getOrDefault(emptyList())
-
-            rows = listOf(
-                MediaRow("Continue Watching", continueWatchingItems),
-                MediaRow("Trending Movies", trending),
-                MediaRow("Popular Movies", popular),
-                MediaRow("Trending TV Shows", tv),
-                MediaRow("Popular TV Shows", popularTv)
-            )
-
-            catalogLoading = false
-            if (trending.isEmpty() && popular.isEmpty() && tv.isEmpty() && popularTv.isEmpty()) {
-                val diagnostic = TmdbService.diagnose(token)
-                catalogError = buildString {
-                    append("TMDb connection failed")
-                    diagnostic.statusCode?.let { append(" — HTTP ").append(it) }
-                    append(". ")
-                    append(diagnostic.message)
-                    append(" [")
-                    append(diagnostic.authMode)
-                    append(", credential length ")
-                    append(diagnostic.tokenLength)
-                    append("]")
+            val loaded = coroutineScope {
+                val jobs = listOf(
+                    "New Movies" to async { TmdbService.nowPlayingMovies(token).map { it.toMediaCard() } },
+                    "Trending Movies" to async { TmdbService.trendingMovies(token).map { it.toMediaCard() } },
+                    "Popular Movies" to async { TmdbService.popularMovies(token).map { it.toMediaCard() } },
+                    "Top Rated Movies" to async { TmdbService.topRatedMovies(token).map { it.toMediaCard() } },
+                    "Action Movies" to async { TmdbService.discoverMoviesByGenre(token, 28).map { it.toMediaCard() } },
+                    "Adventure Movies" to async { TmdbService.discoverMoviesByGenre(token, 12).map { it.toMediaCard() } },
+                    "Comedy Movies" to async { TmdbService.discoverMoviesByGenre(token, 35).map { it.toMediaCard() } },
+                    "Crime Movies" to async { TmdbService.discoverMoviesByGenre(token, 80).map { it.toMediaCard() } },
+                    "Drama Movies" to async { TmdbService.discoverMoviesByGenre(token, 18).map { it.toMediaCard() } },
+                    "Horror Movies" to async { TmdbService.discoverMoviesByGenre(token, 27).map { it.toMediaCard() } },
+                    "Sci-Fi Movies" to async { TmdbService.discoverMoviesByGenre(token, 878).map { it.toMediaCard() } },
+                    "Thriller Movies" to async { TmdbService.discoverMoviesByGenre(token, 53).map { it.toMediaCard() } },
+                    "New TV Shows" to async { TmdbService.onTheAirTv(token).map { it.toMediaCard() } },
+                    "Trending TV Shows" to async { TmdbService.trendingTv(token).map { it.toMediaCard() } },
+                    "Popular TV Shows" to async { TmdbService.popularTv(token).map { it.toMediaCard() } },
+                    "Top Rated TV Shows" to async { TmdbService.topRatedTv(token).map { it.toMediaCard() } },
+                    "Action & Adventure TV" to async { TmdbService.discoverTvByGenre(token, 10759).map { it.toMediaCard() } },
+                    "Comedy TV" to async { TmdbService.discoverTvByGenre(token, 35).map { it.toMediaCard() } },
+                    "Crime TV" to async { TmdbService.discoverTvByGenre(token, 80).map { it.toMediaCard() } },
+                    "Drama TV" to async { TmdbService.discoverTvByGenre(token, 18).map { it.toMediaCard() } },
+                    "Mystery TV" to async { TmdbService.discoverTvByGenre(token, 9648).map { it.toMediaCard() } },
+                    "Sci-Fi & Fantasy TV" to async { TmdbService.discoverTvByGenre(token, 10765).map { it.toMediaCard() } }
+                )
+                jobs.map { (name, deferred) ->
+                    MediaRow(name, runCatching { deferred.await() }.getOrDefault(emptyList()))
                 }
+            }
+            rows = listOf(MediaRow("Continue Watching", continueWatchingItems)) + loaded
+            catalogLoading = false
+            if (loaded.none { it.items.isNotEmpty() }) {
+                val diagnostic = TmdbService.diagnose(token)
+                catalogError = "TMDb connection failed. " + diagnostic.message
             }
         }
     }
@@ -700,12 +716,17 @@ private fun ThamerHomeCinemaApp() {
                         Destination.Movies,
                         Destination.TvShows -> {
                             val visibleRows = when (selectedDestination) {
-                                Destination.Home -> rows
-                                Destination.Movies -> rows.filter {
-                                    it.title == "Trending Movies" || it.title == "Popular Movies"
+                                Destination.Home -> rows.filter {
+                                    it.title in setOf(
+                                        "Continue Watching", "New Movies", "Trending Movies",
+                                        "Action Movies", "Drama Movies", "Horror Movies",
+                                        "New TV Shows", "Trending TV Shows", "Drama TV",
+                                        "Sci-Fi & Fantasy TV"
+                                    )
                                 }
+                                Destination.Movies -> rows.filter { it.title.endsWith("Movies") }
                                 Destination.TvShows -> rows.filter {
-                                    it.title == "Trending TV Shows" || it.title == "Popular TV Shows"
+                                    it.title.endsWith("TV Shows") || it.title.endsWith(" TV")
                                 }
                                 else -> emptyList()
                             }

@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -844,6 +847,7 @@ fun Media3PlayerScreen(
     var playerViewRef by remember(mediaUrl) { mutableStateOf<PlayerView?>(null) }
     var controlsVisible by remember(mediaUrl) { mutableStateOf(true) }
     var controlsPulse by remember(mediaUrl) { mutableIntStateOf(0) }
+    val playerFocusRequester = remember { FocusRequester() }
 
     val player = remember(mediaUrl, subtitles) {
         val orderedSubtitles = subtitles.sortedWith(
@@ -898,6 +902,13 @@ fun Media3PlayerScreen(
             .setLoadControl(loadControl)
             .build()
             .apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true
+            )
             setHandleAudioBecomingNoisy(true)
             trackSelectionParameters = trackSelectionParameters
                 .buildUpon()
@@ -1010,6 +1021,12 @@ fun Media3PlayerScreen(
         }
     }
 
+    LaunchedEffect(controlsVisible) {
+        if (!controlsVisible) {
+            runCatching { playerFocusRequester.requestFocus() }
+        }
+    }
+
     BackHandler {
         when {
             showSubtitlePicker -> showSubtitlePicker = false
@@ -1078,6 +1095,28 @@ fun Media3PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(playerFocusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else if (!controlsVisible) {
+                    controlsVisible = true
+                    controlsPulse += 1
+                    when (event.key) {
+                        Key.DirectionLeft -> player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        Key.DirectionRight -> {
+                            val target = player.currentPosition + 10_000L
+                            val limit = player.duration.takeIf { it > 0L } ?: target
+                            player.seekTo(target.coerceAtMost(limit))
+                        }
+                    }
+                    true
+                } else {
+                    controlsPulse += 1
+                    false
+                }
+            }
+            .focusable()
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
