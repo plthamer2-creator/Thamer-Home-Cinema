@@ -1132,23 +1132,35 @@ fun Media3PlayerScreen(
         )
 
         if (controlsVisible) {
-            Box(
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(horizontal = 32.dp, vertical = 26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0x52000000))
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 34.dp, vertical = 26.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CinemaWhite,
-                    modifier = Modifier.width(760.dp)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CinemaWhite,
+                        modifier = Modifier.width(760.dp)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "THAMER HOME CINEMA",
+                        fontSize = 9.sp,
+                        letterSpacing = 2.2.sp,
+                        color = CinemaMuted
+                    )
+                }
+
+                PlayerStatusBadge(pictureSummary)
+                Spacer(Modifier.width(8.dp))
+                PlayerStatusBadge(audioSummary)
             }
         }
 
@@ -1160,11 +1172,12 @@ fun Media3PlayerScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.35f to Color(0x33000000),
-                            1f to Color(0xF2000000)
+                            0.28f to Color(0x22000000),
+                            0.58f to Color(0xA6000000),
+                            1f to Color(0xFA000000)
                         )
                     )
-                    .padding(horizontal = 42.dp, vertical = 28.dp)
+                    .padding(horizontal = 44.dp, vertical = 24.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1196,14 +1209,14 @@ fun Media3PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(5.dp))
                         .background(Color(0x66FFFFFF))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fraction)
-                            .height(5.dp)
+                            .height(7.dp)
                             .background(CinemaWhite)
                     )
                 }
@@ -1215,7 +1228,7 @@ fun Media3PlayerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PlayerControlButton(
-                        label = if (isPlaying) "❚❚  Pause" else "▶  Play",
+                        label = if (isPlaying) "❚❚" else "▶",
                         emphasized = true,
                         onClick = {
                             if (player.isPlaying) player.pause() else player.play()
@@ -1240,20 +1253,20 @@ fun Media3PlayerScreen(
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "Audio  ·  " + audioSummary,
+                        label = "♫  Audio",
                         onClick = { showAudioPicker = true }
                     )
 
                     Spacer(Modifier.width(8.dp))
                     PlayerControlButton(
-                        label = "Video  ·  " + pictureSummary,
+                        label = "▣  Quality",
                         onClick = { showPicturePicker = true }
                     )
 
                     if (subtitles.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         PlayerControlButton(
-                            label = "CC  ·  " + subtitleSummary,
+                            label = "CC  " + subtitleSummary,
                             onClick = { showSubtitlePicker = true }
                         )
                     }
@@ -1556,11 +1569,23 @@ private fun PlayerAudioPicker(
                             1 -> "1.0"
                             else -> if (format.channelCount > 0) "${format.channelCount}ch" else ""
                         }
+                        val mime = format.sampleMimeType.orEmpty().lowercase()
+                        val codecs = format.codecs.orEmpty().lowercase()
+                        val formatName = when {
+                            "eac3-joc" in mime || "joc" in codecs -> "Dolby Atmos"
+                            "true-hd" in mime || "truehd" in codecs -> "Dolby TrueHD"
+                            "eac3" in mime || "ec-3" in codecs -> "Dolby Digital Plus"
+                            "ac3" in mime || "ac-3" in codecs -> "Dolby Digital"
+                            "dts" in mime && ("hd" in mime || "dts-hd" in codecs) -> "DTS-HD"
+                            "dts" in mime -> "DTS"
+                            "aac" in mime -> "AAC"
+                            else -> format.sampleMimeType
+                        }
                         val label = listOfNotNull(
                             format.label,
                             language,
-                            channels.takeIf { it.isNotBlank() },
-                            format.sampleMimeType
+                            formatName,
+                            channels.takeIf { it.isNotBlank() }
                         ).joinToString(" · ")
 
                         SubtitleChoiceButton(
@@ -1732,6 +1757,26 @@ private fun SubtitleChoiceButton(
 }
 
 @Composable
+private fun PlayerStatusBadge(label: String) {
+    if (label.isBlank() || label == "Detecting" || label == "Auto") return
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0x990A0D11))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = CinemaSilver
+        )
+    }
+}
+
+@Composable
 private fun PlayerControlButton(
     label: String,
     emphasized: Boolean = false,
@@ -1741,7 +1786,7 @@ private fun PlayerControlButton(
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 when {
                     focused -> CinemaWhite
@@ -1765,7 +1810,7 @@ private fun PlayerControlButton(
             }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp)
     ) {
         Text(
             text = label,
@@ -1814,7 +1859,7 @@ private fun currentPictureSummary(
     val mime = format?.sampleMimeType.orEmpty().lowercase()
     val codecs = format?.codecs.orEmpty().lowercase()
     val hdr = when {
-        "dolby-vision" in mime || "dvhe" in codecs || "dvh1" in codecs -> "DV"
+        "dolby-vision" in mime || "dvhe" in codecs || "dvh1" in codecs -> "Dolby Vision"
         format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
         format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
         else -> null
@@ -1855,7 +1900,7 @@ private fun currentAudioSummary(
     val codecs = format.codecs.orEmpty().lowercase()
 
     val audioType = when {
-        "eac3-joc" in mime || "joc" in codecs -> "Atmos"
+        "eac3-joc" in mime || "joc" in codecs -> "Dolby Atmos"
         "true-hd" in mime || "truehd" in codecs -> "TrueHD"
         "dts" in mime && ("hd" in mime || "dts-hd" in codecs) -> "DTS-HD"
         "dts" in mime -> "DTS"
