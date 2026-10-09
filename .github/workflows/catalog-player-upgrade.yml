@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: master
+      - name: Prepare patch
+        run: python .github/scripts/prepare_upgrade_fix.py
       - name: Apply upgrade
         run: python .github/scripts/upgrade_catalog_player.py
       - name: Commit changes
