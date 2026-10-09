@@ -831,14 +831,59 @@ private fun NavigationRail(
                     )
                 )
             )
-            .padding(horizontal = 20.dp, vertical = 30.dp),
+            .padding(horizontal = 20.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Text("T", fontSize = 46.sp, fontWeight = FontWeight.Light, color = CinemaWhite)
-        Text("THAMER", fontSize = 15.sp, letterSpacing = 3.sp, color = CinemaSilver)
-        Text("HOME CINEMA", fontSize = 8.sp, letterSpacing = 1.6.sp, color = CinemaMuted)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF151D25), Color(0xFF090D12))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "T",
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Light,
+                    color = CinemaWhite
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(37.dp)
+                    .background(Color(0x335D6975))
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "THAMER",
+                    fontSize = 14.sp,
+                    letterSpacing = 3.1.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CinemaSilver
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "HOME CINEMA",
+                    fontSize = 7.sp,
+                    letterSpacing = 1.8.sp,
+                    color = CinemaMuted
+                )
+            }
+        }
 
-        Spacer(Modifier.height(46.dp))
+        Spacer(Modifier.height(44.dp))
 
         Destination.entries.forEach { item ->
             RailItem(
@@ -928,8 +973,8 @@ private fun HeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (destination == Destination.Home) 342.dp else 286.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .height(if (destination == Destination.Home) 308.dp else 276.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(Color(0xFF080B0F))
     ) {
         when {
@@ -988,7 +1033,7 @@ private fun HeroHeader(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .width(650.dp)
-                .padding(start = 46.dp, bottom = 42.dp)
+                .padding(start = 44.dp, bottom = 32.dp)
         ) {
             Text(
                 text = when {
