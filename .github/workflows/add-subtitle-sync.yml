@@ -19,7 +19,9 @@ jobs:
       - name: Apply subtitle sync patch
         run: python .github/scripts/add_subtitle_sync.py
       - name: Build debug app
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
