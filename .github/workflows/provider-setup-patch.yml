@@ -1,0 +1,163 @@
+name: Apply provider setup UI patch
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/provider-setup-patch.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.event.head_commit.message == 'Add provider setup patch workflow'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Patch provider setup UI
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          text = path.read_text(encoding='utf-8')
+
+          if 'import android.content.Intent' not in text:
+              text = text.replace(
+                  'import android.content.Context\nimport android.os.Bundle',
+                  'import android.content.Context\nimport android.content.Intent\nimport android.net.Uri\nimport android.os.Bundle'
+              )
+
+          marker = '''            Text(
+                text = "Recommended streaming providers",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(8.dp))
+
+            DetailsButton(
+                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",'''
+
+          replacement = '''            Text(
+                text = "Recommended streaming providers",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaSilver
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Configure Real-Debrid on the provider page, copy the generated Manifest URL, paste it in the Addon field above, then install it. App Real-Debrid remains connected as a second resolver layer.",
+                fontSize = 12.sp,
+                color = CinemaMuted,
+                modifier = Modifier.width(760.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+
+            val aioStreamsInstalled = installedAddons.any {
+                "aiostream" in it.name.lowercase() || "aiostream" in it.id.lowercase()
+            }
+            Row(
+                modifier = Modifier.width(760.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AIOStreams", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
+                    Text(
+                        if (aioStreamsInstalled) "Installed ✓ · configure provider-side Real-Debrid as needed" else "Aggregator · configure Real-Debrid on provider page",
+                        fontSize = 11.sp,
+                        color = CinemaMuted
+                    )
+                }
+                DetailsButton(
+                    label = if (aioStreamsInstalled) "Reconfigure" else "Configure",
+                    emphasized = !aioStreamsInstalled,
+                    onClick = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://aiostreams.elfhosted.com/stremio/configure"))
+                        )
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val mediaFusionInstalled = installedAddons.any {
+                "mediafusion" in it.name.lowercase() || "mediafusion" in it.id.lowercase() || "media fusion" in it.name.lowercase()
+            }
+            Row(
+                modifier = Modifier.width(760.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MediaFusion", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
+                    Text(
+                        if (mediaFusionInstalled) "Installed ✓ · provider manifest active" else "Multi-source provider · supports Real-Debrid configuration",
+                        fontSize = 11.sp,
+                        color = CinemaMuted
+                    )
+                }
+                DetailsButton(
+                    label = if (mediaFusionInstalled) "Reconfigure" else "Configure",
+                    emphasized = !mediaFusionInstalled,
+                    onClick = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://mediafusion.elfhosted.com/app"))
+                        )
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val cometInstalled = installedAddons.any {
+                "comet" in it.name.lowercase() || "comet" in it.id.lowercase()
+            }
+            Row(
+                modifier = Modifier.width(760.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Comet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
+                    Text(
+                        if (cometInstalled) "Installed ✓ · provider manifest active" else "Fast debrid provider · supports cached-only and quality filters",
+                        fontSize = 11.sp,
+                        color = CinemaMuted
+                    )
+                }
+                DetailsButton(
+                    label = if (cometInstalled) "Reconfigure" else "Configure",
+                    emphasized = !cometInstalled,
+                    onClick = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://cometnet.elfhosted.com/configure"))
+                        )
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            DetailsButton(
+                label = if (addonBusy) "Loading providers..." else "Install all official streaming providers",'''
+
+          if 'val aioStreamsInstalled = installedAddons.any' not in text:
+              if marker not in text:
+                  raise SystemExit('Provider section marker not found')
+              text = text.replace(marker, replacement, 1)
+
+          path.write_text(text, encoding='utf-8')
+      - name: Commit patch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/thamer/homecinema/MainActivity.kt
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Add AIOStreams MediaFusion and Comet setup UI"
+            git push origin master
+          fi
