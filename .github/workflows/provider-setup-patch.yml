@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - '.github/workflows/provider-setup-patch.yml'
+      - '.github/scripts/apply_provider_patch.py'
 
 permissions:
   contents: write
@@ -28,6 +29,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Add AIOStreams MediaFusion and Comet setup UI"
+            git commit -m "Add in-app provider setup browser"
             git push origin master
           fi
