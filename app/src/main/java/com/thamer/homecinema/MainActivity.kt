@@ -702,14 +702,14 @@ private fun ThamerHomeCinemaApp() {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(start = 34.dp, end = 44.dp, top = 26.dp)
+                        .padding(start = 28.dp, end = 34.dp, top = 18.dp)
                 ) {
                     HeroHeader(
                         destination = selectedDestination,
                         previewMedia = previewMedia,
                         previewTrailerUrl = previewTrailerUrl
                     )
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     when (selectedDestination) {
                         Destination.Home,
@@ -745,7 +745,7 @@ private fun ThamerHomeCinemaApp() {
                                 )
                             } else {
                                 LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(30.dp)
+                                    verticalArrangement = Arrangement.spacedBy(26.dp)
                                 ) {
                                     items(visibleRows.filter { it.items.isNotEmpty() }) { row ->
                                         MediaShelf(
@@ -819,21 +819,25 @@ private fun NavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .width(150.dp)
+            .width(172.dp)
             .fillMaxHeight()
             .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xEE07090C), Color(0xD907090C))
+                Brush.horizontalGradient(
+                    listOf(
+                        Color(0xFF06080B),
+                        Color(0xF2070A0E),
+                        Color(0xD80A0E13)
+                    )
                 )
             )
-            .padding(horizontal = 16.dp, vertical = 28.dp),
+            .padding(horizontal = 18.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Text("T", fontSize = 42.sp, fontWeight = FontWeight.Light, color = CinemaSilver)
+        Text("T", fontSize = 46.sp, fontWeight = FontWeight.Light, color = CinemaWhite)
         Text("THAMER", fontSize = 15.sp, letterSpacing = 3.sp, color = CinemaSilver)
         Text("HOME CINEMA", fontSize = 8.sp, letterSpacing = 1.6.sp, color = CinemaMuted)
 
-        Spacer(Modifier.height(42.dp))
+        Spacer(Modifier.height(38.dp))
 
         Destination.entries.forEach { item ->
             RailItem(
@@ -862,11 +866,11 @@ private fun RailItem(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 when {
-                    focused -> Color(0xFFE3E7EA)
-                    selected -> Color(0xFF151B21)
+                    focused -> Color(0xFFF0F2F4)
+                    selected -> Color(0xFF171D24)
                     else -> Color.Transparent
                 }
             )
@@ -886,7 +890,7 @@ private fun RailItem(
             }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 15.dp, vertical = 11.dp)
     ) {
         Text(
             text = label,
@@ -906,8 +910,8 @@ private fun HeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(250.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(if (destination == Destination.Home) 292.dp else 262.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(Color(0xFF080B0F))
     ) {
         when {
@@ -942,11 +946,22 @@ private fun HeroHeader(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to Color(0xF20A0D11),
-                        0.42f to Color(0xD90A0D11),
-                        0.62f to Color(0x7A0A0D11),
-                        0.82f to Color(0x220A0D11),
-                        1f to Color(0x080A0D11)
+                        0f to Color(0xFA070A0E),
+                        0.34f to Color(0xEA080B10),
+                        0.58f to Color(0xA60A0D12),
+                        0.78f to Color(0x42080B10),
+                        1f to Color(0x16070A0E)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x16000000),
+                        0.55f to Color.Transparent,
+                        1f to Color(0xC9000000)
                     )
                 )
         )
@@ -954,8 +969,8 @@ private fun HeroHeader(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .width(520.dp)
-                .padding(start = 34.dp, bottom = 28.dp)
+                .width(590.dp)
+                .padding(start = 38.dp, bottom = 34.dp)
         ) {
             Text(
                 text = when {
@@ -963,8 +978,8 @@ private fun HeroHeader(
                     destination == Destination.Home -> "THAMER HOME CINEMA"
                     else -> destination.label.uppercase()
                 },
-                fontSize = 11.sp,
-                letterSpacing = 4.sp,
+                fontSize = 10.sp,
+                letterSpacing = 4.6.sp,
                 color = CinemaMuted
             )
             Spacer(Modifier.height(8.dp))
@@ -987,7 +1002,7 @@ private fun HeroHeader(
                 },
                 fontWeight = FontWeight.SemiBold,
                 color = CinemaWhite,
-                modifier = Modifier.width(500.dp)
+                modifier = Modifier.width(560.dp)
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -1031,11 +1046,11 @@ private fun HeroHeader(
 private fun HeroChip(text: String) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(Color(0x991A2026))
-            .padding(horizontal = 9.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xB3181E25))
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
-        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CinemaSilver)
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CinemaWhite)
     }
 }
 
@@ -1046,12 +1061,21 @@ private fun MediaShelf(
     onMediaClick: (MediaCard) -> Unit
 ) {
     Column {
-        Text(
-            text = row.title,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CinemaWhite
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = row.title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CinemaWhite
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = "›",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Light,
+                color = CinemaMuted
+            )
+        }
         Spacer(Modifier.height(12.dp))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1083,13 +1107,13 @@ private fun ContinueWatchingCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        if (focused) 1.045f else 1f,
+        if (focused) 1.035f else 1f,
         label = "continueCardScale"
     )
 
     Column(
         modifier = Modifier
-            .width(260.dp)
+            .width(292.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1117,8 +1141,8 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(146.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .height(164.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xFF11161B))
         ) {
             val imageUrl = item.backdropUrl ?: item.posterUrl
@@ -1136,12 +1160,28 @@ private fun ContinueWatchingCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color(0x12000000),
-                            0.55f to Color(0x55000000),
-                            1f to Color(0xE6000000)
+                            0f to Color(0x08000000),
+                            0.48f to Color(0x30000000),
+                            0.76f to Color(0xA6000000),
+                            1f to Color(0xF2000000)
                         )
                     )
             )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x99070A0E))
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = "▶",
+                    fontSize = 11.sp,
+                    color = CinemaWhite
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -1202,14 +1242,14 @@ private fun ContinueWatchingCard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .background(Color(0x55000000))
+                        .height(4.dp)
+                        .background(Color(0x66000000))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(item.progressPercent / 100f)
-                            .height(5.dp)
-                            .background(CinemaWhite)
+                            .height(4.dp)
+                            .background(Color(0xFFDDE8F2))
                     )
                 }
             }
@@ -1248,7 +1288,7 @@ private fun PosterCard(
 
     Column(
         modifier = Modifier
-            .width(156.dp)
+            .width(150.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1276,8 +1316,8 @@ private fun PosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .height(214.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(
