@@ -219,6 +219,16 @@ private fun TmdbMedia.toMediaCard(): MediaCard {
     )
 }
 
+private fun runtimeMinutesLabel(value: String): String {
+    val text = value.trim()
+    if (text.isBlank()) return "— min"
+    if (text.endsWith("min", ignoreCase = true)) return text
+    val hours = Regex("(\\d+)h").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    val mins = Regex("(\\d+)m").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    val total = hours * 60 + mins
+    return if (total > 0) "$total min" else text
+}
+
 @Composable
 private fun ThamerHomeCinemaApp() {
     val context = LocalContext.current
@@ -357,7 +367,20 @@ private fun ThamerHomeCinemaApp() {
         previewTrailerUrl = null
         val item = previewMedia ?: return@LaunchedEffect
         val id = item.tmdbId ?: return@LaunchedEffect
-        delay(1600)
+
+        val details = TmdbService.mediaDetails(
+            token = BuildConfig.TMDB_READ_TOKEN,
+            mediaType = item.mediaType,
+            id = id
+        )
+        if (previewMedia?.tmdbId == id && details != null) {
+            previewMedia = previewMedia?.copy(
+                genres = details.genres.ifBlank { item.genres },
+                runtime = details.runtimeMinutes?.let { "$it min" } ?: item.runtime
+            )
+        }
+
+        delay(1400)
         if (
             previewMedia?.tmdbId == id &&
             selectedDestination in setOf(
@@ -820,70 +843,59 @@ private fun NavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .width(188.dp)
+            .width(202.dp)
             .fillMaxHeight()
             .background(
-                Brush.horizontalGradient(
+                Brush.verticalGradient(
                     listOf(
-                        Color(0xFF06080B),
-                        Color(0xF2070A0E),
-                        Color(0xD80A0E13)
+                        Color(0xFF07111B),
+                        Color(0xFF050A10),
+                        Color(0xFF07121D)
                     )
                 )
             )
-            .padding(horizontal = 20.dp, vertical = 26.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 2.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Box(
                 modifier = Modifier
-                    .width(46.dp)
-                    .height(46.dp)
+                    .width(52.dp)
+                    .height(52.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xFF151D25), Color(0xFF090D12))
+                            listOf(Color(0xFF18304A), Color(0xFF08111B))
                         )
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "T",
-                    fontSize = 31.sp,
-                    fontWeight = FontWeight.Light,
-                    color = CinemaWhite
-                )
+                Text("T", fontSize = 31.sp, fontWeight = FontWeight.Light, color = CinemaWhite)
             }
             Spacer(Modifier.width(12.dp))
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(37.dp)
-                    .background(Color(0x335D6975))
-            )
-            Spacer(Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.width(112.dp)) {
                 Text(
-                    text = "THAMER",
-                    fontSize = 14.sp,
-                    letterSpacing = 3.1.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = CinemaSilver
+                    "THAMER",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 3.sp,
+                    color = CinemaWhite,
+                    maxLines = 1
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "HOME CINEMA",
+                    "HOME CINEMA",
                     fontSize = 7.sp,
                     letterSpacing = 1.8.sp,
-                    color = CinemaMuted
+                    color = CinemaMuted,
+                    maxLines = 1
                 )
             }
         }
 
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(42.dp))
 
         Destination.entries.forEach { item ->
             RailItem(
@@ -891,7 +903,7 @@ private fun NavigationRail(
                 selected = selected == item,
                 onClick = { onSelected(item) }
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
         }
     }
 }
@@ -903,40 +915,34 @@ private fun RailItem(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "railScale")
+    val active = selected || focused
+    val scale by animateFloatAsState(if (focused) 1.025f else 1f, label = "railScale")
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))
             .background(
-                when {
-                    focused -> Color(0xFFF0F2F4)
-                    selected -> Color(0xFF171D24)
-                    else -> Color.Transparent
+                if (active) {
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF244D78), Color(0xFF142B44), Color(0xFF102033))
+                    )
+                } else {
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                 }
             )
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
-                if (
-                    event.type == KeyEventType.KeyDown &&
-                    (event.key == Key.DirectionCenter ||
-                        event.key == Key.Enter ||
-                        event.key == Key.NumPadEnter)
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
                 ) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
+                    onClick(); true
+                } else false
             }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 11.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -951,14 +957,14 @@ private fun RailItem(
                 },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
+                color = if (active) Color(0xFF85C7FF) else CinemaMuted
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Text(
                 text = label,
                 fontSize = 14.sp,
-                fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) CinemaWhite else CinemaMuted
             )
         }
     }
@@ -973,133 +979,113 @@ private fun HeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (destination == Destination.Home) 308.dp else 276.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF080B0F))
+            .height(if (destination == Destination.Home) 292.dp else 274.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF07111B))
     ) {
         when {
-            previewTrailerUrl != null -> {
-                InlineTrailerPreview(
-                    trailerUrl = previewTrailerUrl,
-                    fallbackImageUrl = previewMedia?.backdropUrl,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            previewMedia?.backdropUrl != null -> {
-                AsyncImage(
-                    model = previewMedia.backdropUrl,
-                    contentDescription = previewMedia.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            else -> {
-                Image(
-                    painter = painterResource(id = R.drawable.thamer_cinema_bg),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.CenterEnd,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            previewTrailerUrl != null -> InlineTrailerPreview(
+                trailerUrl = previewTrailerUrl,
+                fallbackImageUrl = previewMedia?.backdropUrl,
+                modifier = Modifier.fillMaxSize()
+            )
+            previewMedia?.backdropUrl != null -> AsyncImage(
+                model = previewMedia.backdropUrl,
+                contentDescription = previewMedia.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            else -> Image(
+                painter = painterResource(id = R.drawable.thamer_cinema_bg),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.CenterEnd,
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color(0xFF04070A),
-                        0.30f to Color(0xF2070D13),
-                        0.52f to Color(0xB00A1118),
-                        0.74f to Color(0x480A1118),
-                        1f to Color(0x18070B10)
-                    )
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    0f to Color(0xFF06111C),
+                    0.28f to Color(0xF2081624),
+                    0.53f to Color(0xB6081420),
+                    0.78f to Color(0x4006111B),
+                    1f to Color(0x12040A10)
                 )
+            )
         )
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color(0x16000000),
-                        0.55f to Color.Transparent,
-                        1f to Color(0xC9000000)
-                    )
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color(0x220D2133),
+                    0.62f to Color.Transparent,
+                    1f to Color(0xC7000509)
                 )
+            )
         )
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .width(650.dp)
-                .padding(start = 44.dp, bottom = 32.dp)
+                .width(620.dp)
+                .padding(start = 34.dp, bottom = 24.dp)
         ) {
             Text(
-                text = when {
-                    previewMedia != null -> if (previewMedia.mediaType == "tv") "TV SERIES" else "MOVIE"
-                    destination == Destination.Home -> "THAMER HOME CINEMA"
-                    else -> destination.label.uppercase()
-                },
-                fontSize = 11.sp,
-                letterSpacing = 5.2.sp,
-                color = CinemaMuted
+                text = if (previewMedia != null) {
+                    if (previewMedia.mediaType == "tv") "TV SERIES" else "MOVIE"
+                } else "THAMER HOME CINEMA",
+                fontSize = 10.sp,
+                letterSpacing = 4.4.sp,
+                color = Color(0xFFAFBCC9)
             )
-            Spacer(Modifier.height(8.dp))
-            val heroTitle = previewMedia?.title
+            Spacer(Modifier.height(5.dp))
+            val title = previewMedia?.title
                 ?: if (destination == Destination.Home) "Your cinema.\nYour way." else destination.label
-
             Text(
-                text = heroTitle,
+                text = title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = when {
-                    heroTitle.length > 42 -> 28.sp
-                    heroTitle.length > 28 -> 31.sp
-                    else -> if (destination == Destination.Home) 42.sp else 34.sp
-                },
-                lineHeight = when {
-                    heroTitle.length > 42 -> 32.sp
-                    heroTitle.length > 28 -> 36.sp
-                    else -> if (destination == Destination.Home) 46.sp else 39.sp
-                },
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaWhite,
-                modifier = Modifier.width(620.dp)
+                fontSize = if (previewMedia == null && destination == Destination.Home) 40.sp else 33.sp,
+                lineHeight = if (previewMedia == null && destination == Destination.Home) 43.sp else 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = CinemaWhite
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
-                text = previewMedia?.overview?.take(180)
-                    ?: if (destination == Destination.Home)
-                    "Premium picture. Powerful sound. Simple control."
-                else
-                    when (destination) {
-                        Destination.Movies -> "Trending and popular movies from TMDb."
-                        Destination.TvShows -> "Trending and popular TV shows from TMDb."
-                        Destination.MyList -> "Your saved titles will appear here."
-                        Destination.Search -> "Search movies and TV shows."
-                        Destination.Settings -> "Playback, account and provider settings."
-                        else -> ""
-                    },
-                fontSize = 14.sp,
-                color = CinemaMuted
+                text = previewMedia?.overview?.take(155)
+                    ?: "Premium picture. Powerful sound. Simple control.",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp,
+                color = Color(0xFFADB9C5)
             )
-            if (previewMedia != null) {
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroChip(previewMedia.year)
-                    HeroChip("TMDb " + previewMedia.rating)
-                    HeroChip(if (previewMedia.mediaType == "tv") "Series" else "Movie")
-                    if (previewTrailerUrl != null) HeroChip("Preview")
-                }
-            } else if (destination == Destination.Home) {
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (previewMedia == null) {
                     HeroChip("4K")
                     HeroChip("HDR")
                     HeroChip("Dolby Vision")
                     HeroChip("Atmos")
+                } else {
+                    HeroChip(previewMedia.year)
+                    HeroChip("TMDb ${previewMedia.rating}")
+                    HeroChip(runtimeMinutesLabel(previewMedia.runtime))
+                    HeroChip(previewMedia.genres.ifBlank { if (previewMedia.mediaType == "tv") "TV Series" else "Movie" })
                 }
+            }
+            if (previewMedia != null) {
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    text = listOf(
+                        previewMedia.year,
+                        "TMDb ${previewMedia.rating}",
+                        previewMedia.genres.ifBlank { if (previewMedia.mediaType == "tv") "TV Series" else "Movie" },
+                        runtimeMinutesLabel(previewMedia.runtime)
+                    ).joinToString("   |   "),
+                    fontSize = 11.sp,
+                    color = Color(0xFFC1CBD5)
+                )
             }
         }
     }
@@ -1169,34 +1155,17 @@ private fun ContinueWatchingCard(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        if (focused) 1.045f else 1f,
-        label = "continueCardScale"
-    )
+    val scale by animateFloatAsState(if (focused) 1.035f else 1f, label = "continueCardScale")
 
     Column(
         modifier = Modifier
-            .width(326.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocus()
-            }
+            .width(306.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { event ->
-                if (
-                    event.type == KeyEventType.KeyDown &&
-                    (event.key == Key.DirectionCenter ||
-                        event.key == Key.Enter ||
-                        event.key == Key.NumPadEnter)
-                ) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) { onClick(); true } else false
             }
             .focusable()
             .clickable(onClick = onClick)
@@ -1204,9 +1173,9 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(182.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF11161B))
+                .height(172.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(Color(0xFF0B131C))
         ) {
             val imageUrl = item.backdropUrl ?: item.posterUrl
             if (imageUrl != null) {
@@ -1217,123 +1186,64 @@ private fun ContinueWatchingCard(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color(0x08000000),
-                            0.48f to Color(0x30000000),
-                            0.76f to Color(0xA6000000),
-                            1f to Color(0xF2000000)
-                        )
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color(0x10000000),
+                        0.50f to Color(0x12000000),
+                        1f to Color(0xE9000000)
                     )
+                )
             )
-
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
                     .padding(12.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0x99070A0E))
-                    .padding(horizontal = 11.dp, vertical = 7.dp)
+                    .width(31.dp)
+                    .height(31.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xB707111B)),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "▶",
-                    fontSize = 11.sp,
-                    color = CinemaWhite
-                )
+                Text("▶", fontSize = 11.sp, color = CinemaWhite)
             }
 
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 11.dp)
             ) {
-                Text(
-                    text = item.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CinemaWhite
-                )
-
-                Spacer(Modifier.height(3.dp))
-
-                val episodeLine = when {
-                    item.mediaType == "tv" &&
-                        item.seasonNumber != null &&
-                        item.episodeNumber != null -> {
-                        "S" + item.seasonNumber.toString().padStart(2, '0') +
-                            "E" + item.episodeNumber.toString().padStart(2, '0') +
-                            (item.episodeTitle?.let { " · $it" } ?: "")
-                    }
-                    else -> item.meta
-                }
-
-                Text(
-                    text = episodeLine,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 12.sp,
-                    color = CinemaSilver
-                )
-
-                Spacer(Modifier.height(6.dp))
-
-                val stateLabel = when {
-                    item.progressPercent in 1..99 -> "Resume ${item.progressPercent}%"
-                    item.mediaType == "tv" &&
-                        item.progressPercent == 0 &&
-                        item.seasonNumber != null &&
-                        item.episodeNumber != null -> "Next episode"
-                    else -> "Continue watching"
-                }
-
-                Text(
-                    text = stateLabel,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CinemaWhite
-                )
-            }
-
-            if (item.progressPercent in 1..99) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .background(Color(0x66000000))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0x667B8792))
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(item.progressPercent / 100f)
-                            .height(4.dp)
-                            .background(Color(0xFFDDE8F2))
+                            .fillMaxWidth((item.progressPercent.coerceIn(1, 100) / 100f))
+                            .fillMaxHeight()
+                            .background(Color(0xFF63C5FF))
                     )
                 }
-            }
-
-            if (
-                item.mediaType == "tv" &&
-                item.progressPercent == 0 &&
-                item.seasonNumber != null &&
-                item.episodeNumber != null
-            ) {
+                Spacer(Modifier.height(7.dp))
+                Text(item.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CinemaWhite, maxLines = 1)
+                val episode = if (item.seasonNumber != null && item.episodeNumber != null) {
+                    "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
+                } else item.year
+                val info = listOf(
+                    episode,
+                    "TMDb ${item.rating}",
+                    item.genres.ifBlank { if (item.mediaType == "tv") "TV Series" else "Movie" },
+                    runtimeMinutesLabel(item.runtime)
+                ).joinToString("  |  ")
                 Text(
-                    text = "NEXT",
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xCC111820))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    text = info,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CinemaWhite
+                    color = Color(0xFFC0CAD4),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -31,6 +31,11 @@ data class TmdbMedia(
     val rating: Double
 )
 
+data class TmdbMediaDetails(
+    val genres: String,
+    val runtimeMinutes: Int?
+)
+
 data class TmdbWatchProvider(
     val name: String,
     val type: String,
@@ -257,6 +262,61 @@ object TmdbService {
                 }
 
                 fallbackKey?.let { "https://www.youtube.com/watch?v=$it" }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun mediaDetails(
+        token: String,
+        mediaType: String,
+        id: Int
+    ): TmdbMediaDetails? = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        if (normalizedToken.isBlank()) return@withContext null
+
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "?api_key=$normalizedToken" else ""
+        val builder = Request.Builder()
+            .url("$BASE_URL/$mediaType/$id$authQuery")
+            .header("accept", "application/json")
+        if (!isV3ApiKey) builder.header("Authorization", "Bearer $normalizedToken")
+
+        return@withContext try {
+            client.newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val root = JSONObject(response.body?.string().orEmpty())
+                val genreArray = root.optJSONArray("genres")
+                val genres = buildList {
+                    if (genreArray != null) {
+                        for (i in 0 until minOf(genreArray.length(), 2)) {
+                            genreArray.optJSONObject(i)?.optString("name")
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let(::add)
+                        }
+                    }
+                }.joinToString(" • ")
+
+                val runtime = if (mediaType == "tv") {
+                    val episodeRuns = root.optJSONArray("episode_run_time")
+                    var value: Int? = null
+                    if (episodeRuns != null) {
+                        for (i in 0 until episodeRuns.length()) {
+                            val candidate = episodeRuns.optInt(i, 0)
+                            if (candidate > 0) { value = candidate; break }
+                        }
+                    }
+                    if (value == null) {
+                        root.optJSONObject("last_episode_to_air")
+                            ?.optInt("runtime", 0)
+                            ?.takeIf { it > 0 }
+                    } else value
+                } else {
+                    root.optInt("runtime", 0).takeIf { it > 0 }
+                }
+
+                TmdbMediaDetails(genres = genres, runtimeMinutes = runtime)
             }
         } catch (_: Exception) {
             null
