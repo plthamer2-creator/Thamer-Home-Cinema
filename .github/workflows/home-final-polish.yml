@@ -18,6 +18,21 @@ jobs:
           ref: master
       - name: Apply reference-style home UI
         run: python .github/scripts/home_final_polish.py
+      - name: Fix hero title newline
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          text = path.read_text(encoding='utf-8')
+          bad = '''?: if (destination == Destination.Home) "Your cinema.
+          Your way." else destination.label'''
+          good = '?: if (destination == Destination.Home) "Your cinema.\\nYour way." else destination.label'
+          if bad not in text:
+              # Fallback for exact line break without indentation.
+              bad = '?: if (destination == Destination.Home) "Your cinema.\nYour way." else destination.label'
+          text = text.replace(bad, good)
+          path.write_text(text, encoding='utf-8')
+          PY
       - name: Build debug app
         run: |
           chmod +x gradlew
