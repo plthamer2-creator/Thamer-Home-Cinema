@@ -388,9 +388,10 @@ private fun ThamerHomeCinemaApp() {
             .fillMaxSize()
             .background(
                 Brush.horizontalGradient(
-                    0f to CinemaBlack,
-                    0.62f to Color(0xFF0B0F14),
-                    1f to Color(0xFF10151B)
+                    0f to Color(0xFF030507),
+                    0.42f to Color(0xFF071019),
+                    0.72f to Color(0xFF0A1118),
+                    1f to Color(0xFF05070A)
                 )
             )
     ) {
@@ -819,7 +820,7 @@ private fun NavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .width(172.dp)
+            .width(188.dp)
             .fillMaxHeight()
             .background(
                 Brush.horizontalGradient(
@@ -830,14 +831,14 @@ private fun NavigationRail(
                     )
                 )
             )
-            .padding(horizontal = 18.dp, vertical = 26.dp),
+            .padding(horizontal = 20.dp, vertical = 30.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Text("T", fontSize = 46.sp, fontWeight = FontWeight.Light, color = CinemaWhite)
         Text("THAMER", fontSize = 15.sp, letterSpacing = 3.sp, color = CinemaSilver)
         Text("HOME CINEMA", fontSize = 8.sp, letterSpacing = 1.6.sp, color = CinemaMuted)
 
-        Spacer(Modifier.height(38.dp))
+        Spacer(Modifier.height(46.dp))
 
         Destination.entries.forEach { item ->
             RailItem(
@@ -892,12 +893,29 @@ private fun RailItem(
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 11.dp)
     ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when (label) {
+                    "Home" -> "⌂"
+                    "Movies" -> "▣"
+                    "TV Shows" -> "▤"
+                    "My List" -> "♡"
+                    "Search" -> "⌕"
+                    "Settings" -> "⚙"
+                    else -> "•"
+                },
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (focused) CinemaBlack else if (selected) CinemaWhite else CinemaMuted
+            )
+        }
     }
 }
 
@@ -910,8 +928,8 @@ private fun HeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (destination == Destination.Home) 292.dp else 262.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .height(if (destination == Destination.Home) 342.dp else 286.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(Color(0xFF080B0F))
     ) {
         when {
@@ -946,11 +964,11 @@ private fun HeroHeader(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to Color(0xFA070A0E),
-                        0.34f to Color(0xEA080B10),
-                        0.58f to Color(0xA60A0D12),
-                        0.78f to Color(0x42080B10),
-                        1f to Color(0x16070A0E)
+                        0f to Color(0xFF04070A),
+                        0.30f to Color(0xF2070D13),
+                        0.52f to Color(0xB00A1118),
+                        0.74f to Color(0x480A1118),
+                        1f to Color(0x18070B10)
                     )
                 )
         )
@@ -969,8 +987,8 @@ private fun HeroHeader(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .width(590.dp)
-                .padding(start = 38.dp, bottom = 34.dp)
+                .width(650.dp)
+                .padding(start = 46.dp, bottom = 42.dp)
         ) {
             Text(
                 text = when {
@@ -978,13 +996,13 @@ private fun HeroHeader(
                     destination == Destination.Home -> "THAMER HOME CINEMA"
                     else -> destination.label.uppercase()
                 },
-                fontSize = 10.sp,
-                letterSpacing = 4.6.sp,
+                fontSize = 11.sp,
+                letterSpacing = 5.2.sp,
                 color = CinemaMuted
             )
             Spacer(Modifier.height(8.dp))
             val heroTitle = previewMedia?.title
-                ?: if (destination == Destination.Home) "Your cinema. Your way." else destination.label
+                ?: if (destination == Destination.Home) "Your cinema.\nYour way." else destination.label
 
             Text(
                 text = heroTitle,
@@ -993,16 +1011,16 @@ private fun HeroHeader(
                 fontSize = when {
                     heroTitle.length > 42 -> 28.sp
                     heroTitle.length > 28 -> 31.sp
-                    else -> 34.sp
+                    else -> if (destination == Destination.Home) 42.sp else 34.sp
                 },
                 lineHeight = when {
                     heroTitle.length > 42 -> 32.sp
                     heroTitle.length > 28 -> 36.sp
-                    else -> 39.sp
+                    else -> if (destination == Destination.Home) 46.sp else 39.sp
                 },
                 fontWeight = FontWeight.SemiBold,
                 color = CinemaWhite,
-                modifier = Modifier.width(560.dp)
+                modifier = Modifier.width(620.dp)
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -1047,10 +1065,10 @@ private fun HeroChip(text: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xB3181E25))
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .background(Color(0xD0121A22))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CinemaWhite)
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, color = CinemaWhite)
     }
 }
 
@@ -1107,13 +1125,13 @@ private fun ContinueWatchingCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        if (focused) 1.035f else 1f,
+        if (focused) 1.045f else 1f,
         label = "continueCardScale"
     )
 
     Column(
         modifier = Modifier
-            .width(292.dp)
+            .width(326.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1141,8 +1159,8 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(164.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(182.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF11161B))
         ) {
             val imageUrl = item.backdropUrl ?: item.posterUrl
