@@ -35,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -87,6 +89,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 @Composable
 fun InlineTrailerPreview(
@@ -847,10 +850,26 @@ fun Media3PlayerScreen(
     var subtitleColor by remember(mediaUrl) { mutableStateOf("White") }
     var subtitleBackground by remember(mediaUrl) { mutableStateOf("Off") }
     var subtitleFont by remember(mediaUrl) { mutableStateOf("Sans") }
+    var subtitleOffsetMs by remember(mediaUrl) { mutableStateOf(0L) }
+    var subtitleSyncBusy by remember(mediaUrl) { mutableStateOf(false) }
+    var selectedSubtitle by remember(mediaUrl, subtitles) {
+        mutableStateOf(
+            subtitles.sortedWith(
+                compareBy<AddonSubtitle> {
+                    when (normalizeLanguage(it.language)) {
+                        "ar" -> 0
+                        "en" -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.addonName.lowercase() }
+            ).firstOrNull()
+        )
+    }
     var playerViewRef by remember(mediaUrl) { mutableStateOf<PlayerView?>(null) }
     var controlsVisible by remember(mediaUrl) { mutableStateOf(true) }
     var controlsPulse by remember(mediaUrl) { mutableIntStateOf(0) }
     val playerFocusRequester = remember { FocusRequester() }
+    val playerScope = rememberCoroutineScope()
 
     val player = remember(mediaUrl, subtitles) {
         val orderedSubtitles = subtitles.sortedWith(
@@ -887,8 +906,9 @@ fun Media3PlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(requestHeaders)
 
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(context)
-            .setDataSourceFactory(httpFactory)
+            .setDataSourceFactory(dataSourceFactory)
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -927,6 +947,58 @@ fun Media3PlayerScreen(
             prepare()
             if (startPositionMs > 0L) seekTo(startPositionMs)
             playWhenReady = true
+        }
+    }
+
+    fun applySubtitleTiming(newOffsetMs: Long) {
+        val subtitle = selectedSubtitle ?: return
+        subtitleOffsetMs = newOffsetMs.coerceIn(-30_000L, 30_000L)
+        subtitleSyncBusy = true
+
+        playerScope.launch {
+            val shiftedUri = SubtitleTiming.shiftedUri(
+                context = context,
+                subtitle = subtitle,
+                offsetMs = subtitleOffsetMs
+            )
+
+            if (shiftedUri != null) {
+                val position = player.currentPosition.coerceAtLeast(0L)
+                val shouldPlay = player.playWhenReady
+                val language = normalizeLanguage(subtitle.language)
+                val config = MediaItem.SubtitleConfiguration.Builder(shiftedUri)
+                    .setMimeType(subtitleMimeType(subtitle.url))
+                    .setLanguage(language)
+                    .setLabel(subtitle.label)
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+
+                player.setMediaItem(
+                    MediaItem.Builder()
+                        .setUri(mediaUrl)
+                        .setSubtitleConfigurations(listOf(config))
+                        .build(),
+                    position
+                )
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setPreferredTextLanguages(language)
+                    .build()
+                player.prepare()
+                player.playWhenReady = shouldPlay
+                subtitlesEnabled = true
+                subtitleSummary = buildString {
+                    append(if (language == "ar") "Arabic" else if (language == "en") "English" else language.uppercase())
+                    append(" · ").append(subtitle.label)
+                    if (subtitleOffsetMs != 0L) {
+                        append(" · ")
+                        append(if (subtitleOffsetMs > 0L) "+" else "")
+                        append(String.format(java.util.Locale.US, "%.1fs", subtitleOffsetMs / 1000.0))
+                    }
+                }
+            }
+            subtitleSyncBusy = false
         }
     }
 
@@ -1399,6 +1471,48 @@ fun Media3PlayerScreen(
 
                     Spacer(Modifier.height(12.dp))
 
+                    Text(
+                        text = "Subtitle sync  " + if (subtitleOffsetMs == 0L) {
+                            "0.0s"
+                        } else {
+                            (if (subtitleOffsetMs > 0L) "+" else "") +
+                                String.format(java.util.Locale.US, "%.1fs", subtitleOffsetMs / 1000.0)
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CinemaSilver
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubtitleOptionChip(
+                            label = "Earlier -0.5s",
+                            onClick = { applySubtitleTiming(subtitleOffsetMs - 500L) }
+                        )
+                        SubtitleOptionChip(
+                            label = "Reset",
+                            onClick = { applySubtitleTiming(0L) }
+                        )
+                        SubtitleOptionChip(
+                            label = "Later +0.5s",
+                            onClick = { applySubtitleTiming(subtitleOffsetMs + 500L) }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubtitleOptionChip(
+                            label = "-0.1s",
+                            onClick = { applySubtitleTiming(subtitleOffsetMs - 100L) }
+                        )
+                        SubtitleOptionChip(
+                            label = if (subtitleSyncBusy) "Applying..." else "+0.1s",
+                            onClick = {
+                                if (!subtitleSyncBusy) applySubtitleTiming(subtitleOffsetMs + 100L)
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
                     SubtitleChoiceButton(
                         label = "Off",
                         selected = !subtitlesEnabled,
@@ -1433,6 +1547,8 @@ fun Media3PlayerScreen(
                                 selected = subtitlesEnabled &&
                                     subtitleSummary.contains(subtitle.label, ignoreCase = true),
                                 onClick = {
+                                    selectedSubtitle = subtitle
+                                    subtitleOffsetMs = 0L
                                     subtitlesEnabled = true
                                     selectSubtitleTrack(
                                         player = player,
