@@ -458,7 +458,10 @@ fun SourceSelectionScreen(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode,
                 onProgress = onProgress,
-                onBack = { directPlayback = null }
+                onBack = {
+                    directPlayback = null
+                    onBack()
+                }
             )
             return
         }
@@ -1036,7 +1039,6 @@ fun Media3PlayerScreen(
                 nearEndPrompt = false
                 autoNextCancelled = true
             }
-            controlsVisible -> controlsVisible = false
             else -> {
                 val duration = player.duration.coerceAtLeast(0L)
                 onProgress(player.currentPosition.coerceAtLeast(0L), duration)
