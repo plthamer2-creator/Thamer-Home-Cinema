@@ -1,0 +1,31 @@
+name: Catalog and Player Upgrade
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/catalog-player-upgrade.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Apply upgrade
+        run: python .github/scripts/upgrade_catalog_player.py
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/thamer/homecinema/TmdbService.kt app/src/main/java/com/thamer/homecinema/MainActivity.kt app/src/main/java/com/thamer/homecinema/InternalPlayer.kt
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Expand catalogs and improve home theater player"
+            git push origin master
+          fi
