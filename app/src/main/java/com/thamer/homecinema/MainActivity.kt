@@ -1033,6 +1033,20 @@ private fun HeroHeader(
 ) {
     val shape = RoundedCornerShape(20.dp)
 
+    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+        Image(
+            painter = painterResource(id = R.drawable.thamer_hero_exact),
+            contentDescription = "Thamer Home Cinema",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(282.dp)
+                .clip(shape)
+                .border(1.dp, Color(0xFF39AFFF), shape)
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
