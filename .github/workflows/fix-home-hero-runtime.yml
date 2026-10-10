@@ -18,57 +18,56 @@ jobs:
           ref: master
           fetch-depth: 0
 
-      - name: Patch Home hero
+      - name: Patch Home hero safely
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
-          s = p.read_text()
+          s = p.read_text(encoding='utf-8')
 
-          broken = '''    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
-              Image(
-                  painter = painterResource(id = R.drawable.thamer_hero_exact),
-                  contentDescription = "Thamer Home Cinema",
-                  contentScale = ContentScale.FillBounds,
-                  modifier = Modifier
-                      .fillMaxWidth()
-                      .height(282.dp)
-                      .clip(shape)
-                      .border(1.dp, Color(0xFF39AFFF), shape)
-              )
-              return
-          }
-
-          '''
-          if broken not in s:
-              raise SystemExit('Exact hero special-case block not found')
-          s = s.replace(broken, '', 1)
-
-          dots = '''        if (previewMedia == null && destination == Destination.Home) {
-              Row(
-                  modifier = Modifier
-                      .align(Alignment.BottomEnd)
-                      .padding(end = 22.dp, bottom = 13.dp),
-                  horizontalArrangement = Arrangement.spacedBy(7.dp)
-              ) {
-                  repeat(4) { index ->
-                      Box(
-                          modifier = Modifier
-                              .width(if (index == 0) 8.dp else 7.dp)
-                              .height(if (index == 0) 8.dp else 7.dp)
-                              .clip(RoundedCornerShape(50))
-                              .background(if (index == 0) Color(0xFF5DC4FF) else Color(0x88596977))
-                      )
-                  }
-              }
-          }
-          '''
-          if dots in s:
-              s = s.replace(dots, '', 1)
+          # Remove the crash-causing Home-only image branch that loads thamer_hero_exact.
+          start = s.find('    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {')
+          if start != -1:
+              end_marker = '\n\n    Box(\n        modifier = Modifier'
+              end = s.find(end_marker, start)
+              if end == -1:
+                  raise SystemExit('Could not locate end of Home exact-hero block')
+              s = s[:start] + '    ' + s[end+2:]
           else:
-              print('Dots block not found exactly; continuing')
+              print('Exact hero special-case already absent')
 
-          p.write_text(s)
+          # Remove the fake carousel dots from the static Home hero.
+          marker = '        if (previewMedia == null && destination == Destination.Home) {'
+          dot_start = s.find(marker)
+          if dot_start != -1:
+              i = dot_start
+              depth = 0
+              opened = False
+              while i < len(s):
+                  if s[i] == '{':
+                      depth += 1
+                      opened = True
+                  elif s[i] == '}':
+                      depth -= 1
+                      if opened and depth == 0:
+                          i += 1
+                          while i < len(s) and s[i] in ' \t':
+                              i += 1
+                          if i < len(s) and s[i] == '\n':
+                              i += 1
+                          s = s[:dot_start] + s[i:]
+                          break
+                  i += 1
+              else:
+                  raise SystemExit('Could not parse carousel dots block')
+          else:
+              print('Carousel dots already absent')
+
+          # Keep the Home hero static: existing valid thamer_hero_scene artwork + overlay branding.
+          p.write_text(s, encoding='utf-8')
+          print('Patched Home hero to runtime-safe static layout')
           PY
 
       - name: Build debug app
