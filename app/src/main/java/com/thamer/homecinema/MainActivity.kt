@@ -1019,7 +1019,13 @@ private fun HeroHeader(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            else -> CinematicBrandBackdrop(Modifier.fillMaxSize())
+            else -> Image(
+                painter = painterResource(id = R.drawable.thamer_hero_scene),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         Box(
