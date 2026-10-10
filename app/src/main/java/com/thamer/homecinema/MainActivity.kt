@@ -1033,21 +1033,7 @@ private fun HeroHeader(
 ) {
     val shape = RoundedCornerShape(20.dp)
 
-    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
-        Image(
-            painter = painterResource(id = R.drawable.thamer_hero_exact),
-            contentDescription = "Thamer Home Cinema",
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(282.dp)
-                .clip(shape)
-                .border(1.dp, Color(0xFF39AFFF), shape)
-        )
-        return
-    }
-
-    Box(
+        Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(if (destination == Destination.Home) 276.dp else 258.dp)
@@ -1161,24 +1147,6 @@ private fun HeroHeader(
             }
         }
 
-        if (previewMedia == null && destination == Destination.Home) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = 13.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                repeat(4) { index ->
-                    Box(
-                        modifier = Modifier
-                            .width(if (index == 0) 8.dp else 7.dp)
-                            .height(if (index == 0) 8.dp else 7.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (index == 0) Color(0xFF5DC4FF) else Color(0x88596977))
-                    )
-                }
-            }
-        }
     }
 }
 
