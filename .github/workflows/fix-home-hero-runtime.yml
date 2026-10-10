@@ -1,0 +1,89 @@
+name: Fix Home Hero Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-home-hero-runtime.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Patch Home hero
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          s = p.read_text()
+
+          broken = '''    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+              Image(
+                  painter = painterResource(id = R.drawable.thamer_hero_exact),
+                  contentDescription = "Thamer Home Cinema",
+                  contentScale = ContentScale.FillBounds,
+                  modifier = Modifier
+                      .fillMaxWidth()
+                      .height(282.dp)
+                      .clip(shape)
+                      .border(1.dp, Color(0xFF39AFFF), shape)
+              )
+              return
+          }
+
+          '''
+          if broken not in s:
+              raise SystemExit('Exact hero special-case block not found')
+          s = s.replace(broken, '', 1)
+
+          dots = '''        if (previewMedia == null && destination == Destination.Home) {
+              Row(
+                  modifier = Modifier
+                      .align(Alignment.BottomEnd)
+                      .padding(end = 22.dp, bottom = 13.dp),
+                  horizontalArrangement = Arrangement.spacedBy(7.dp)
+              ) {
+                  repeat(4) { index ->
+                      Box(
+                          modifier = Modifier
+                              .width(if (index == 0) 8.dp else 7.dp)
+                              .height(if (index == 0) 8.dp else 7.dp)
+                              .clip(RoundedCornerShape(50))
+                              .background(if (index == 0) Color(0xFF5DC4FF) else Color(0x88596977))
+                      )
+                  }
+              }
+          }
+          '''
+          if dots in s:
+              s = s.replace(dots, '', 1)
+          else:
+              print('Dots block not found exactly; continuing')
+
+          p.write_text(s)
+          PY
+
+      - name: Build debug app
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Commit runtime-safe static hero
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/src/main/java/com/thamer/homecinema/MainActivity.kt
+          if git diff --cached --quiet; then
+            echo 'No changes to commit'
+          else
+            git commit -m 'Fix Home hero crash and remove carousel dots'
+            git push origin master
+          fi
