@@ -19,8 +19,11 @@ jobs:
       - name: Decode exact generated hero artwork
         run: |
           mkdir -p app/src/main/res/drawable-nodpi
-          base64 -d .github/assets/thamer_hero_exact.b64 > app/src/main/res/drawable-nodpi/thamer_hero_exact.jpg
+          cat .github/assets/hero_part1.txt .github/assets/hero_part2.txt .github/assets/hero_part3.txt .github/assets/hero_part4.txt > /tmp/thamer_hero_exact.b64
+          printf '%s' '4g5UV9yKcvlO6+U7r5T8ozu/lO7+X+Tu/l/kM0fBTT2cR0qm1/jf8L/8Ny//AOB//9k=' >> /tmp/thamer_hero_exact.b64
+          base64 -d /tmp/thamer_hero_exact.b64 > app/src/main/res/drawable-nodpi/thamer_hero_exact.jpg
           test -s app/src/main/res/drawable-nodpi/thamer_hero_exact.jpg
+          test "$(stat -c%s app/src/main/res/drawable-nodpi/thamer_hero_exact.jpg)" -eq 24050
       - name: Apply exact hero artwork layout
         run: python .github/scripts/home_exact_hero.py
       - name: Build debug app
