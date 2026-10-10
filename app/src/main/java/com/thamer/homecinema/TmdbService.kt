@@ -126,6 +126,32 @@ object TmdbService {
             extraQuery = "&query=" + java.net.URLEncoder.encode(query, "UTF-8")
         )
 
+    suspend fun episodeRuntime(
+        token: String,
+        tvId: Int,
+        seasonNumber: Int,
+        episodeNumber: Int
+    ): Int? = withContext(Dispatchers.IO) {
+        val normalizedToken = normalizeToken(token)
+        if (normalizedToken.isBlank()) return@withContext null
+        val isV3ApiKey = normalizedToken.matches(Regex("^[A-Fa-f0-9]{32}$"))
+        val authQuery = if (isV3ApiKey) "?api_key=$normalizedToken" else ""
+        val builder = Request.Builder()
+            .url("$BASE_URL/tv/$tvId/season/$seasonNumber/episode/$episodeNumber$authQuery")
+            .header("accept", "application/json")
+        if (!isV3ApiKey) builder.header("Authorization", "Bearer $normalizedToken")
+        return@withContext try {
+            client.newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                JSONObject(response.body?.string().orEmpty())
+                    .optInt("runtime", 0)
+                    .takeIf { it > 0 }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun imdbId(
         token: String,
         mediaType: String,

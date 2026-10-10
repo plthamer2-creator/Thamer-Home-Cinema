@@ -234,6 +234,28 @@ private fun runtimeMinutesLabel(value: String): String {
     return if (total > 0) "$total min" else text
 }
 
+private suspend fun enrichStoredCardMetadata(item: MediaCard): MediaCard {
+    val id = item.tmdbId ?: return item
+    val details = TmdbService.mediaDetails(
+        token = BuildConfig.TMDB_READ_TOKEN,
+        mediaType = item.mediaType,
+        id = id
+    )
+    var runtime = details?.runtimeMinutes
+    if (item.mediaType == "tv" && item.seasonNumber != null && item.episodeNumber != null) {
+        runtime = TmdbService.episodeRuntime(
+            token = BuildConfig.TMDB_READ_TOKEN,
+            tvId = id,
+            seasonNumber = item.seasonNumber,
+            episodeNumber = item.episodeNumber
+        ) ?: runtime
+    }
+    return item.copy(
+        genres = details?.genres?.takeIf { it.isNotBlank() } ?: item.genres,
+        runtime = runtime?.let { "$it min" } ?: item.runtime
+    )
+}
+
 @Composable
 private fun ThamerHomeCinemaApp() {
     val context = LocalContext.current
@@ -333,6 +355,18 @@ private fun ThamerHomeCinemaApp() {
                 val diagnostic = TmdbService.diagnose(token)
                 catalogError = "TMDb connection failed. " + diagnostic.message
             }
+        }
+    }
+
+    // Enrich continue-watching metadata with real TMDb genres and episode runtimes.
+    LaunchedEffect(Unit) {
+        if (continueWatchingItems.isNotEmpty() && BuildConfig.TMDB_READ_TOKEN.isNotBlank()) {
+            val enriched = coroutineScope {
+                continueWatchingItems.map { item ->
+                    async { runCatching { enrichStoredCardMetadata(item) }.getOrDefault(item) }
+                }.map { it.await() }
+            }
+            continueWatchingItems = enriched
         }
     }
 
@@ -732,7 +766,7 @@ private fun ThamerHomeCinemaApp() {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(start = 28.dp, end = 34.dp, top = 18.dp)
+                        .padding(start = 18.dp, end = 22.dp, top = 14.dp)
                 ) {
                     HeroHeader(
                         destination = selectedDestination,
@@ -849,7 +883,7 @@ private fun NavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .width(210.dp)
+            .width(196.dp)
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(
@@ -860,7 +894,7 @@ private fun NavigationRail(
                     )
                 )
             )
-            .padding(horizontal = 15.dp, vertical = 17.dp),
+            .padding(horizontal = 13.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Row(
@@ -1002,7 +1036,7 @@ private fun HeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (destination == Destination.Home) 260.dp else 252.dp)
+            .height(if (destination == Destination.Home) 276.dp else 258.dp)
             .clip(shape)
             .border(1.dp, Color(0xFF315F82), shape)
             .background(Color(0xFF06111B))
@@ -1023,7 +1057,7 @@ private fun HeroHeader(
                 painter = painterResource(id = R.drawable.thamer_hero_scene),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
+                alignment = Alignment.CenterEnd,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1031,11 +1065,11 @@ private fun HeroHeader(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    0f to Color(0xF8041220),
-                    0.28f to Color(0xE9071725),
-                    0.50f to Color(0xA9071623),
-                    0.72f to Color(0x32081520),
-                    1f to Color(0x12030A10)
+                    0f to Color(0xFA03101B),
+                    0.27f to Color(0xE7071725),
+                    0.47f to Color(0x90071420),
+                    0.68f to Color(0x26081520),
+                    1f to Color(0x07030A10)
                 )
             )
         )
@@ -1053,7 +1087,7 @@ private fun HeroHeader(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .width(620.dp)
-                .padding(start = 31.dp, bottom = 20.dp)
+                .padding(start = 28.dp, bottom = 18.dp)
         ) {
             Text(
                 text = if (previewMedia != null) {
@@ -1070,8 +1104,8 @@ private fun HeroHeader(
                 text = title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = if (previewMedia == null && destination == Destination.Home) 43.sp else 31.sp,
-                lineHeight = if (previewMedia == null && destination == Destination.Home) 44.sp else 34.sp,
+                fontSize = if (previewMedia == null && destination == Destination.Home) 46.sp else 32.sp,
+                lineHeight = if (previewMedia == null && destination == Destination.Home) 47.sp else 35.sp,
                 fontWeight = FontWeight.Bold,
                 color = CinemaWhite
             )
@@ -1114,33 +1148,6 @@ private fun HeroHeader(
         }
 
         if (previewMedia == null && destination == Destination.Home) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 58.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "T",
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 78.sp,
-                    color = Color(0xFFDCEBFA)
-                )
-                Text(
-                    text = "T H A M E R",
-                    fontSize = 12.sp,
-                    letterSpacing = 5.sp,
-                    color = Color(0xFFCFDCE8)
-                )
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    text = "H O M E   C I N E M A",
-                    fontSize = 7.sp,
-                    letterSpacing = 2.8.sp,
-                    color = Color(0xFFA8B8C7)
-                )
-            }
-
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1295,7 +1302,7 @@ private fun ContinueWatchingCard(
 
     Column(
         modifier = Modifier
-            .width(306.dp)
+            .width(326.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { event ->
@@ -1309,7 +1316,7 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(172.dp)
+                .height(184.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .border(1.dp, Color(0x554F8BB5), RoundedCornerShape(13.dp))
                 .background(Color(0xFF0B131C))
