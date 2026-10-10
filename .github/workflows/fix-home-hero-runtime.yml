@@ -2,87 +2,16 @@ name: Fix Home Hero Runtime
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/fix-home-hero-runtime.yml'
 
 permissions:
   contents: write
 
 jobs:
-  fix:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: master
-          fetch-depth: 0
-
-      - name: Patch Home hero safely
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
-          s = p.read_text(encoding='utf-8')
-
-          # Remove the crash-causing Home-only image branch that loads thamer_hero_exact.
-          start = s.find('    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {')
-          if start != -1:
-              end_marker = '\n\n    Box(\n        modifier = Modifier'
-              end = s.find(end_marker, start)
-              if end == -1:
-                  raise SystemExit('Could not locate end of Home exact-hero block')
-              s = s[:start] + '    ' + s[end+2:]
-          else:
-              print('Exact hero special-case already absent')
-
-          # Remove the fake carousel dots from the static Home hero.
-          marker = '        if (previewMedia == null && destination == Destination.Home) {'
-          dot_start = s.find(marker)
-          if dot_start != -1:
-              i = dot_start
-              depth = 0
-              opened = False
-              while i < len(s):
-                  if s[i] == '{':
-                      depth += 1
-                      opened = True
-                  elif s[i] == '}':
-                      depth -= 1
-                      if opened and depth == 0:
-                          i += 1
-                          while i < len(s) and s[i] in ' \t':
-                              i += 1
-                          if i < len(s) and s[i] == '\n':
-                              i += 1
-                          s = s[:dot_start] + s[i:]
-                          break
-                  i += 1
-              else:
-                  raise SystemExit('Could not parse carousel dots block')
-          else:
-              print('Carousel dots already absent')
-
-          # Keep the Home hero static: existing valid thamer_hero_scene artwork + overlay branding.
-          p.write_text(s, encoding='utf-8')
-          print('Patched Home hero to runtime-safe static layout')
-          PY
-
       - name: Build debug app
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
-
-      - name: Commit runtime-safe static hero
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add app/src/main/java/com/thamer/homecinema/MainActivity.kt
-          if git diff --cached --quiet; then
-            echo 'No changes to commit'
-          else
-            git commit -m 'Fix Home hero crash and remove carousel dots'
-            git push origin master
-          fi
