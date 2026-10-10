@@ -18,6 +18,8 @@ jobs:
           ref: master
       - name: Apply cinematic home visual V3
         run: python .github/scripts/home_visual_v3.py
+      - name: Fix generated hero title newline
+        run: python .github/scripts/fix_home_v3_title.py
       - name: Build debug app
         run: |
           chmod +x gradlew
