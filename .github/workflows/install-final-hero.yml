@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/install-final-hero.yml'
+      - '.github/hero_parts/final_*.b64'
   workflow_dispatch:
 
 permissions:
@@ -19,65 +20,83 @@ jobs:
           ref: master
           fetch-depth: 0
 
-      - name: Assemble hero image
+      - name: Assemble and validate hero image
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p app/src/main/res/drawable-nodpi
           python3 - <<'PY'
           from pathlib import Path
-          import base64, re
+          import base64, hashlib, re
 
           parts = []
-          for n in ('01','02','03'):
+          for n in ('01', '02', '03', '04'):
               p = Path(f'.github/hero_parts/final_{n}.b64')
-              txt = p.read_text(errors='ignore')
-              cleaned = ''.join(re.findall(r'[A-Za-z0-9+/=]', txt))
+              if not p.exists():
+                  raise SystemExit(f'Missing hero chunk: {p}')
+              cleaned = ''.join(re.findall(r'[A-Za-z0-9+/=]', p.read_text(errors='strict')))
+              if len(cleaned) % 4 != 0:
+                  raise SystemExit(f'Chunk {n} length is not base64 aligned: {len(cleaned)}')
               parts.append(cleaned)
 
-          # Remove any padding accidentally introduced at chunk boundaries,
-          # then restore valid padding only once at the very end.
-          joined = ''.join(parts).replace('=', '')
-          joined += '=' * ((4 - len(joined) % 4) % 4)
-          data = base64.b64decode(joined, validate=False)
+          joined = ''.join(parts)
+          data = base64.b64decode(joined, validate=True)
+          expected_size = 27814
+          expected_sha1 = '44f110fa9185b835240ce1d3caf45c6f4a5947f5'
+          actual_sha1 = hashlib.sha1(data).hexdigest()
+
+          if len(data) != expected_size:
+              raise SystemExit(f'Unexpected hero size: {len(data)} != {expected_size}')
+          if actual_sha1 != expected_sha1:
+              raise SystemExit(f'Hero SHA1 mismatch: {actual_sha1}')
+          if not data.startswith(b'\xff\xd8\xff') or not data.endswith(b'\xff\xd9'):
+              raise SystemExit('Hero output is not a complete JPEG')
 
           out = Path('app/src/main/res/drawable-nodpi/thamer_hero_final.jpg')
           out.write_bytes(data)
-          if len(data) < 10000:
-              raise SystemExit(f'Hero image unexpectedly small: {len(data)} bytes')
-          if not data.startswith(b'\xff\xd8'):
-              raise SystemExit('Hero output is not JPEG')
-          print(f'hero bytes={len(data)}')
+          print(f'Validated hero: {len(data)} bytes sha1={actual_sha1}')
           PY
           file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
 
-      - name: Patch Home header
+      - name: Patch static Home hero
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
           s = p.read_text()
-          marker = '    val shape = RoundedCornerShape(20.dp)\n\n'
-          block = '''    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
-              Image(
-                  painter = painterResource(id = R.drawable.thamer_hero_final),
-                  contentDescription = "Thamer Home Cinema",
-                  contentScale = ContentScale.FillBounds,
-                  modifier = Modifier
-                      .fillMaxWidth()
-                      .height(276.dp)
-                      .clip(shape)
-                      .border(1.dp, Color(0xFF315F82), shape)
-              )
-              return
-          }
 
-          '''
-          if 'R.drawable.thamer_hero_final' not in s:
-              if marker not in s:
-                  raise SystemExit('Hero marker not found')
-              s = s.replace(marker, marker + block, 1)
+          # Remove an older static-home special case if one exists.
+          s = re.sub(
+              r'\n\s*if \(destination == Destination\.Home && previewMedia == null && previewTrailerUrl == null\) \{.*?\n\s*return\n\s*\}\n',
+              '\n',
+              s,
+              count=1,
+              flags=re.S,
+          )
+
+          marker = '    val shape = RoundedCornerShape(20.dp)\n'
+          block = '''
+
+    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+        Image(
+            painter = painterResource(id = R.drawable.thamer_hero_final),
+            contentDescription = "Thamer Home Cinema",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(276.dp)
+                .clip(shape)
+                .border(1.dp, Color(0xFF315F82), shape)
+        )
+        return
+    }
+'''
+          if marker not in s:
+              raise SystemExit('HeroHeader shape marker not found')
+          s = s.replace(marker, marker + block, 1)
           p.write_text(s)
           PY
 
@@ -87,7 +106,7 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Commit changes
+      - name: Commit final hero
         shell: bash
         run: |
           git config user.name 'github-actions[bot]'
@@ -96,6 +115,6 @@ jobs:
           if git diff --cached --quiet; then
             echo 'No changes'
           else
-            git commit -m 'Install final static Home hero artwork'
+            git commit -m 'Install validated final static Home hero'
             git push origin master
           fi
