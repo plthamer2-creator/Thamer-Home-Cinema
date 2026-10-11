@@ -22,15 +22,46 @@ jobs:
       - name: Assemble hero image
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p app/src/main/res/drawable-nodpi
-          cat .github/hero_parts/final_01.b64 .github/hero_parts/final_02.b64 .github/hero_parts/final_03.b64 | tr -d '\n\r ' | base64 -d > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          rm -f /tmp/hero_*.bin app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          for n in 01 02 03; do
+            tr -d '\n\r ' < ".github/hero_parts/final_${n}.b64" | base64 -d > "/tmp/hero_${n}.bin"
+            test -s "/tmp/hero_${n}.bin"
+          done
+          cat /tmp/hero_01.bin /tmp/hero_02.bin /tmp/hero_03.bin > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
           test -s app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
           file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
 
       - name: Patch Home header
         shell: bash
         run: |
-          python3 -c "from pathlib import Path; p=Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt'); s=p.read_text(); marker='    val shape = RoundedCornerShape(20.dp)\\n'; block='\\n    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {\\n        Image(\\n            painter = painterResource(id = R.drawable.thamer_hero_final),\\n            contentDescription = \\\"Thamer Home Cinema\\\",\\n            contentScale = ContentScale.FillBounds,\\n            modifier = Modifier.fillMaxWidth().height(276.dp).clip(shape).border(1.dp, Color(0xFF315F82), shape)\\n        )\\n        return\\n    }\\n'; assert marker in s, 'Hero marker not found'; p.write_text(s if 'R.drawable.thamer_hero_final' in s else s.replace(marker, marker+block, 1))"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          s = p.read_text()
+          marker = '    val shape = RoundedCornerShape(20.dp)\n\n'
+          block = '''    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+              Image(
+                  painter = painterResource(id = R.drawable.thamer_hero_final),
+                  contentDescription = "Thamer Home Cinema",
+                  contentScale = ContentScale.FillBounds,
+                  modifier = Modifier
+                      .fillMaxWidth()
+                      .height(276.dp)
+                      .clip(shape)
+                      .border(1.dp, Color(0xFF315F82), shape)
+              )
+              return
+          }
+
+          '''
+          if 'R.drawable.thamer_hero_final' not in s:
+              if marker not in s:
+                  raise SystemExit('Hero marker not found')
+              s = s.replace(marker, marker + block, 1)
+          p.write_text(s)
+          PY
 
       - name: Build debug app
         shell: bash
