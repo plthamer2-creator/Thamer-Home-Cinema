@@ -24,13 +24,31 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app/src/main/res/drawable-nodpi
-          rm -f /tmp/hero_*.bin app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
-          for n in 01 02 03; do
-            tr -d '\n\r ' < ".github/hero_parts/final_${n}.b64" | base64 -d > "/tmp/hero_${n}.bin"
-            test -s "/tmp/hero_${n}.bin"
-          done
-          cat /tmp/hero_01.bin /tmp/hero_02.bin /tmp/hero_03.bin > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
-          test -s app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, re
+
+          parts = []
+          for n in ('01','02','03'):
+              p = Path(f'.github/hero_parts/final_{n}.b64')
+              txt = p.read_text(errors='ignore')
+              cleaned = ''.join(re.findall(r'[A-Za-z0-9+/=]', txt))
+              parts.append(cleaned)
+
+          # Remove any padding accidentally introduced at chunk boundaries,
+          # then restore valid padding only once at the very end.
+          joined = ''.join(parts).replace('=', '')
+          joined += '=' * ((4 - len(joined) % 4) % 4)
+          data = base64.b64decode(joined, validate=False)
+
+          out = Path('app/src/main/res/drawable-nodpi/thamer_hero_final.jpg')
+          out.write_bytes(data)
+          if len(data) < 10000:
+              raise SystemExit(f'Hero image unexpectedly small: {len(data)} bytes')
+          if not data.startswith(b'\xff\xd8'):
+              raise SystemExit('Hero output is not JPEG')
+          print(f'hero bytes={len(data)}')
+          PY
           file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
 
       - name: Patch Home header
