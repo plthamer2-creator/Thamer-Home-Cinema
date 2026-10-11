@@ -18,28 +18,46 @@ jobs:
           ref: master
           fetch-depth: 0
 
-      - name: Assemble final hero JPEG
+      - name: Assemble and validate final hero JPEG
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p app/src/main/res/drawable-nodpi
-          cat .github/hero_parts/final_01.b64 .github/hero_parts/final_02.b64 .github/hero_parts/final_03.b64 \
+          cat .github/hero_parts/final_01.b64 \
+              .github/hero_parts/final_02.b64 \
+              .github/hero_parts/final_03.b64 \
+              .github/hero_parts/final_04.b64 \
             | tr -d '\n\r ' \
             | base64 -d > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
-          test -s app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
-          file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg | grep -qi 'JPEG image data'
           python3 - <<'PY'
-          from PIL import Image
-          p='app/src/main/res/drawable-nodpi/thamer_hero_final.jpg'
-          im=Image.open(p)
-          im.verify()
-          print('Hero verified:', im.format, im.size)
+          from pathlib import Path
+          import hashlib
+          p = Path('app/src/main/res/drawable-nodpi/thamer_hero_final.jpg')
+          d = p.read_bytes()
+          expected_size = 27814
+          expected_sha1 = '44f110fa9185b835240ce1d3caf45c6f4a5947f5'
+          assert len(d) == expected_size, (len(d), expected_size)
+          assert hashlib.sha1(d).hexdigest() == expected_sha1
+          assert d.startswith(b'\xff\xd8\xff') and d.endswith(b'\xff\xd9')
+          print('Hero verified:', len(d), hashlib.sha1(d).hexdigest())
           PY
+          file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg | grep -qi 'JPEG image data'
 
       - name: Use final hero on static Home header
+        shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
           s = p.read_text()
+
+          # Remove any previous static Home hero special-case before inserting the final one.
+          s = re.sub(
+              r'\n\s*if \(destination == Destination\.Home && previewMedia == null && previewTrailerUrl == null\) \{.*?\n\s*return\n\s*\}\n',
+              '\n', s, count=1, flags=re.S
+          )
+
           marker = '    val shape = RoundedCornerShape(20.dp)\n'
           block = '''
 
@@ -57,21 +75,20 @@ jobs:
         return
     }
 '''
-          if 'R.drawable.thamer_hero_final' not in s:
-              if marker not in s:
-                  raise SystemExit('HeroHeader shape marker not found')
-              s = s.replace(marker, marker + block, 1)
-              p.write_text(s)
-          else:
-              print('Final hero block already present')
+          if marker not in s:
+              raise SystemExit('HeroHeader shape marker not found')
+          s = s.replace(marker, marker + block, 1)
+          p.write_text(s)
           PY
 
       - name: Build debug app
+        shell: bash
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
 
       - name: Commit final hero
+        shell: bash
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -79,6 +96,6 @@ jobs:
           if git diff --cached --quiet; then
             echo 'No changes to commit'
           else
-            git commit -m 'Install final static Home hero artwork'
+            git commit -m 'Install validated final static Home hero artwork'
             git push origin master
           fi
