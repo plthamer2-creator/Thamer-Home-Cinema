@@ -36,3 +36,5 @@ jobs:
             git commit -m "Polish Continue Watching cards and remove duplicate hero metadata"
             git push origin master
           fi
+
+      # safe retry after fixing the patch script
