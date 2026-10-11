@@ -1147,19 +1147,6 @@ private fun HeroHeader(
                     HeroChip(runtimeMinutesLabel(previewMedia.runtime))
                 }
             }
-            if (previewMedia != null) {
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    text = listOf(
-                        previewMedia.year,
-                        "TMDb ${previewMedia.rating}",
-                        previewMedia.genres.ifBlank { if (previewMedia.mediaType == "tv") "TV Series" else "Movie" },
-                        runtimeMinutesLabel(previewMedia.runtime)
-                    ).joinToString("   |   "),
-                    fontSize = 10.5.sp,
-                    color = Color(0xFFD2DCE5)
-                )
-            }
         }
 
     }
@@ -1299,7 +1286,7 @@ private fun ContinueWatchingCard(
 
     Column(
         modifier = Modifier
-            .width(326.dp)
+            .width(260.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { event ->
@@ -1313,7 +1300,7 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(184.dp)
+                .height(146.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .border(1.dp, Color(0x554F8BB5), RoundedCornerShape(13.dp))
                 .background(Color(0xFF0B131C))
@@ -1338,9 +1325,9 @@ private fun ContinueWatchingCard(
             )
             Box(
                 modifier = Modifier
-                    .padding(12.dp)
-                    .width(31.dp)
-                    .height(31.dp)
+                    .padding(9.dp)
+                    .width(27.dp)
+                    .height(27.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0xB707111B)),
                 contentAlignment = Alignment.Center
@@ -1352,7 +1339,7 @@ private fun ContinueWatchingCard(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 11.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1368,8 +1355,8 @@ private fun ContinueWatchingCard(
                             .background(Color(0xFF63C5FF))
                     )
                 }
-                Spacer(Modifier.height(7.dp))
-                Text(item.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CinemaWhite, maxLines = 1)
+                Spacer(Modifier.height(5.dp))
+                Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CinemaWhite, maxLines = 1)
                 val episode = if (item.seasonNumber != null && item.episodeNumber != null) {
                     "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
                 } else item.year
@@ -1381,7 +1368,7 @@ private fun ContinueWatchingCard(
                 ).joinToString("  |  ")
                 Text(
                     text = info,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     color = Color(0xFFC0CAD4),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
