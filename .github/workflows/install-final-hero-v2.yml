@@ -1,0 +1,82 @@
+name: Install Final Hero V2
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+jobs:
+  install:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Assemble hero JPEG
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/drawable-nodpi
+          cat .github/hero_parts/final_01.b64 .github/hero_parts/final_02.b64 .github/hero_parts/final_03.b64 .github/hero_parts/final_04.b64 | tr -d '\n\r ' | base64 -d > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          python3 -c "from pathlib import Path; import hashlib; p=Path('app/src/main/res/drawable-nodpi/thamer_hero_final.jpg'); d=p.read_bytes(); assert len(d)==27814, len(d); assert hashlib.sha1(d).hexdigest()=='44f110fa9185b835240ce1d3caf45c6f4a5947f5'; assert d[:3]==b'\xff\xd8\xff' and d[-2:]==b'\xff\xd9'; print('hero validated', len(d))"
+          file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+
+      - name: Patch Home hero
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          s = p.read_text()
+          s = re.sub(
+              r'\n\s*if \(destination == Destination\.Home && previewMedia == null && previewTrailerUrl == null\) \{.*?\n\s*return\n\s*\}\n',
+              '\n', s, count=1, flags=re.S
+          )
+          marker = '    val shape = RoundedCornerShape(20.dp)\n'
+          block = '''
+
+    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+        Image(
+            painter = painterResource(id = R.drawable.thamer_hero_final),
+            contentDescription = "Thamer Home Cinema",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(276.dp)
+                .clip(shape)
+                .border(1.dp, Color(0xFF315F82), shape)
+        )
+        return
+    }
+'''
+          if marker not in s:
+              raise SystemExit('HeroHeader marker not found')
+          s = s.replace(marker, marker + block, 1)
+          p.write_text(s)
+          PY
+
+      - name: Build debug app
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Commit result
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/src/main/res/drawable-nodpi/thamer_hero_final.jpg app/src/main/java/com/thamer/homecinema/MainActivity.kt
+          if git diff --cached --quiet; then
+            echo 'No changes to commit'
+          else
+            git commit -m 'Install validated final Home hero artwork'
+            git push origin master
+          fi
