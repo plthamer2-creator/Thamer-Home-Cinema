@@ -1,17 +1,84 @@
-name: Fix Home Hero Runtime
+name: Install Final Home Hero
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-home-hero-runtime.yml'
 
 permissions:
   contents: write
 
 jobs:
-  verify:
+  install:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Assemble final hero JPEG
+        run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          cat .github/hero_parts/final_01.b64 .github/hero_parts/final_02.b64 .github/hero_parts/final_03.b64 \
+            | tr -d '\n\r ' \
+            | base64 -d > app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          test -s app/src/main/res/drawable-nodpi/thamer_hero_final.jpg
+          file app/src/main/res/drawable-nodpi/thamer_hero_final.jpg | grep -qi 'JPEG image data'
+          python3 - <<'PY'
+          from PIL import Image
+          p='app/src/main/res/drawable-nodpi/thamer_hero_final.jpg'
+          im=Image.open(p)
+          im.verify()
+          print('Hero verified:', im.format, im.size)
+          PY
+
+      - name: Use final hero on static Home header
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/thamer/homecinema/MainActivity.kt')
+          s = p.read_text()
+          marker = '    val shape = RoundedCornerShape(20.dp)\n'
+          block = '''
+
+    if (destination == Destination.Home && previewMedia == null && previewTrailerUrl == null) {
+        Image(
+            painter = painterResource(id = R.drawable.thamer_hero_final),
+            contentDescription = "Thamer Home Cinema",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(276.dp)
+                .clip(shape)
+                .border(1.dp, Color(0xFF315F82), shape)
+        )
+        return
+    }
+'''
+          if 'R.drawable.thamer_hero_final' not in s:
+              if marker not in s:
+                  raise SystemExit('HeroHeader shape marker not found')
+              s = s.replace(marker, marker + block, 1)
+              p.write_text(s)
+          else:
+              print('Final hero block already present')
+          PY
+
       - name: Build debug app
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Commit final hero
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/src/main/res/drawable-nodpi/thamer_hero_final.jpg app/src/main/java/com/thamer/homecinema/MainActivity.kt
+          if git diff --cached --quiet; then
+            echo 'No changes to commit'
+          else
+            git commit -m 'Install final static Home hero artwork'
+            git push origin master
+          fi
