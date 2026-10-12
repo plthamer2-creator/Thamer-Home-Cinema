@@ -10,6 +10,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1000,19 +1009,22 @@ private fun RailItem(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = when (label) {
-                    "Home" -> "⌂"
-                    "Movies" -> "▣"
-                    "TV Shows" -> "▤"
-                    "My List" -> "♡"
-                    "Search" -> "⌕"
-                    "Settings" -> "⚙"
-                    else -> "•"
-                },
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (active) Color(0xFF91D1FF) else Color(0xFFA0B2C3)
+            val icon = when (label) {
+                "Home" -> Icons.Outlined.Home
+                "Movies" -> Icons.Outlined.Movie
+                "TV Shows" -> Icons.Outlined.LiveTv
+                "My List" -> Icons.Outlined.FavoriteBorder
+                "Search" -> Icons.Outlined.Search
+                "Settings" -> Icons.Outlined.Settings
+                else -> Icons.Outlined.Home
+            }
+            Image(
+                painter = rememberVectorPainter(icon),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(
+                    if (active) Color(0xFF91D1FF) else Color(0xFFA0B2C3)
+                ),
+                modifier = Modifier.width(21.dp).height(21.dp)
             )
             Spacer(Modifier.width(14.dp))
             Text(
