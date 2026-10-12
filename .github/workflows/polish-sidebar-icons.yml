@@ -1,0 +1,38 @@
+name: Polish Sidebar Icons
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/polish-sidebar-icons.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  polish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Patch sidebar icons
+        run: python3 .github/scripts/polish_sidebar_icons.py
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts app/src/main/java/com/thamer/homecinema/MainActivity.kt
+          if ! git diff --cached --quiet; then
+            git commit -m "Replace sidebar glyphs with Material TV icons"
+            git push origin master
+          fi
