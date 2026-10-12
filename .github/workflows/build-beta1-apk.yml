@@ -1,0 +1,51 @@
+name: Build Beta 1 APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-beta1-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  beta-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Configure API credentials
+        env:
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+        run: |
+          if [ -z "$TMDB_READ_TOKEN" ]; then
+            echo "TMDB_READ_TOKEN GitHub secret is required for a usable Beta APK."
+            exit 1
+          fi
+          printf 'TMDB_READ_TOKEN=%s\n' "$TMDB_READ_TOKEN" > local.properties
+          printf 'OMDB_API_KEY=%s\n' "$OMDB_API_KEY" >> local.properties
+
+      - name: Build Beta 1 APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Package APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Thamer-Home-Cinema-v0.9.0-Beta1.apk
+          sha256sum dist/Thamer-Home-Cinema-v0.9.0-Beta1.apk > dist/Thamer-Home-Cinema-v0.9.0-Beta1.sha256
+
+      - name: Upload Beta 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: Thamer-Home-Cinema-v0.9.0-Beta1
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
