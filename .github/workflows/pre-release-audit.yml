@@ -1,0 +1,29 @@
+name: Pre-release Audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/pre-release-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Android lint
+        run: |
+          ./gradlew :app:lintDebug --no-daemon
