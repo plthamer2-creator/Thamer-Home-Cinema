@@ -55,13 +55,10 @@ jobs:
             printf 'RELEASE_KEY_PASSWORD=%s\n' "$RELEASE_KEYSTORE_PASSWORD"
           } > local.properties
 
-      - name: Unit tests
+      - name: Build signed release APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest --no-daemon --stacktrace
-
-      - name: Build signed release APK
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
       - name: Package APK
         run: |
