@@ -22,10 +22,22 @@ android {
         applicationId = "com.thamer.homecinema"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.9.0-beta1"
+        versionCode = 10
+        versionName = "0.10.0"
         buildConfigField("String", "TMDB_READ_TOKEN", "\"" + tmdbReadToken + "\"")
         buildConfigField("String", "OMDB_API_KEY", "\"" + omdbApiKey + "\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = localProperties.getProperty("RELEASE_STORE_FILE", "")
+            if (storePath.isNotBlank()) {
+                storeFile = file(storePath)
+                storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD", "")
+                keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS", "homecinema")
+                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD", "")
+            }
+        }
     }
 
     buildTypes {
@@ -33,6 +45,8 @@ android {
             optimization {
                 enable = false
             }
+            val release = signingConfigs.getByName("release")
+            if (release.storeFile != null) signingConfig = release
         }
     }
     compileOptions {

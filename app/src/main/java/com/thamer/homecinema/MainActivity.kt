@@ -113,11 +113,12 @@ private data class MediaCard(
     val meta: String,
     val badge: String,
     val accent: Color,
-    val year: String = "2026",
-    val runtime: String = "2h 08m",
-    val rating: String = "8.4",
-    val genres: String = "Drama • Thriller",
-    val overview: String = "A cinematic story prepared as sample content for the Thamer Home Cinema interface.",
+    // No fake defaults: an unknown value stays empty and is hidden in the UI.
+    val year: String = "",
+    val runtime: String = "",
+    val rating: String = "",
+    val genres: String = "",
+    val overview: String = "",
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
     val tmdbId: Int? = null,
@@ -235,7 +236,7 @@ private fun TmdbMedia.toMediaCard(): MediaCard {
 
 private fun runtimeMinutesLabel(value: String): String {
     val text = value.trim()
-    if (text.isBlank()) return "— min"
+    if (text.isBlank()) return ""
     if (text.endsWith("min", ignoreCase = true)) return text
     val hours = Regex("(\\d+)h").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
     val mins = Regex("(\\d+)m").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
@@ -318,6 +319,11 @@ private fun ThamerHomeCinemaApp() {
                 MediaRow("Sci-Fi & Fantasy TV", emptyList())
             )
         )
+    }
+
+    LaunchedEffect(Unit) {
+        // Ship-ready addons: install the ones that need no setup on first launch.
+        runCatching { AddonCatalog.seedIfNeeded(context) }
     }
 
     LaunchedEffect(Unit) {
@@ -474,7 +480,7 @@ private fun ThamerHomeCinemaApp() {
                     onManifestDetected = { manifestUrl ->
                         scope.launch {
                             val addon = AddonService.loadManifest(manifestUrl)
-                            if (addon != null && "stream" in addon.resources) {
+                            if (addon != null && ("stream" in addon.resources || "subtitles" in addon.resources)) {
                                 val current = AppStorage.loadAddons(context)
                                 AppStorage.saveAddons(
                                     context,
@@ -1153,10 +1159,10 @@ private fun HeroHeader(
                     HeroChip("Dolby Vision")
                     HeroChip("Atmos")
                 } else {
-                    HeroChip(previewMedia.year)
-                    HeroChip("TMDb ${previewMedia.rating}")
+                    if (previewMedia.year.isNotBlank()) HeroChip(previewMedia.year)
+                    if (previewMedia.rating.isNotBlank()) HeroChip("TMDb ${previewMedia.rating}")
                     HeroChip(previewMedia.genres.ifBlank { if (previewMedia.mediaType == "tv") "TV Series" else "Movie" })
-                    HeroChip(runtimeMinutesLabel(previewMedia.runtime))
+                    runtimeMinutesLabel(previewMedia.runtime).takeIf { it.isNotBlank() }?.let { HeroChip(it) }
                 }
             }
         }
@@ -1374,10 +1380,10 @@ private fun ContinueWatchingCard(
                 } else item.year
                 val info = listOf(
                     episode,
-                    "TMDb ${item.rating}",
+                    item.rating.takeIf { it.isNotBlank() }?.let { "TMDb $it" }.orEmpty(),
                     item.genres.ifBlank { if (item.mediaType == "tv") "TV Series" else "Movie" },
                     runtimeMinutesLabel(item.runtime)
-                ).joinToString("  |  ")
+                ).filter { it.isNotBlank() }.joinToString("  |  ")
                 Text(
                     text = info,
                     fontSize = 9.sp,
@@ -1709,7 +1715,7 @@ private fun MovieDetailsScreen(
             Spacer(Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("TMDb ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
+                if (media.rating.isNotBlank()) Text("TMDb ${media.rating}", fontSize = 14.sp, color = CinemaSilver)
                 omdbRatings?.imdbRating?.let {
                     Text("IMDb $it", fontSize = 14.sp, color = CinemaSilver)
                 }
@@ -1847,7 +1853,7 @@ private fun MovieDetailsScreen(
 }
 
 @Composable
-private fun DetailsButton(
+internal fun DetailsButton(
     label: String,
     emphasized: Boolean,
     enabled: Boolean = true,
@@ -2059,12 +2065,10 @@ private fun ProviderSetupWebScreen(
                             request: WebResourceRequest?
                         ): Boolean {
                             val target = request?.url?.toString().orEmpty()
-                            if (target.startsWith("stremio://")) {
-                                val manifest = target.replaceFirst("stremio://", "https://")
-                                if (manifest.contains("manifest.json")) {
-                                    onManifestDetected(manifest)
-                                    return true
-                                }
+                            val manifest = AddonCatalog.manifestFromInstallLink(target)
+                            if (manifest != null) {
+                                onManifestDetected(manifest)
+                                return true
                             }
                             return false
                         }
@@ -2394,97 +2398,14 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            Text(
-                text = "Recommended streaming providers",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CinemaSilver
+            RecommendedAddonsSection(
+                installedAddons = installedAddons,
+                busy = addonBusy,
+                onConfigure = onConfigureProvider,
+                onBusy = { addonBusy = it },
+                onStatus = { addonStatus = it },
+                onAddonsChanged = { installedAddons = it }
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Configure Real-Debrid on the provider page, copy the generated Manifest URL, paste it in the Addon field above, then install it. App Real-Debrid stays connected as a second resolver layer.",
-                fontSize = 12.sp,
-                color = CinemaMuted,
-                modifier = Modifier.width(760.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-
-            val aioStreamsInstalled = installedAddons.any {
-                "aiostream" in it.name.lowercase() || "aiostream" in it.id.lowercase()
-            }
-            Row(
-                modifier = Modifier.width(760.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("AIOStreams", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
-                    Text(
-                        if (aioStreamsInstalled) "Installed ✓ · provider manifest active" else "Aggregator · configure provider-side Real-Debrid",
-                        fontSize = 11.sp,
-                        color = CinemaMuted
-                    )
-                }
-                DetailsButton(
-                    label = if (aioStreamsInstalled) "Reconfigure" else "Configure",
-                    emphasized = !aioStreamsInstalled,
-                    onClick = {
-                        onConfigureProvider("https://aiostreams.elfhosted.com/stremio/configure")
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            val mediaFusionInstalled = installedAddons.any {
-                "mediafusion" in it.name.lowercase() || "mediafusion" in it.id.lowercase() || "media fusion" in it.name.lowercase()
-            }
-            Row(
-                modifier = Modifier.width(760.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("MediaFusion", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
-                    Text(
-                        if (mediaFusionInstalled) "Installed ✓ · provider manifest active" else "Multi-source provider · supports Real-Debrid",
-                        fontSize = 11.sp,
-                        color = CinemaMuted
-                    )
-                }
-                DetailsButton(
-                    label = if (mediaFusionInstalled) "Reconfigure" else "Configure",
-                    emphasized = !mediaFusionInstalled,
-                    onClick = {
-                        onConfigureProvider("https://mediafusion.elfhosted.com/app")
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            val cometInstalled = installedAddons.any {
-                "comet" in it.name.lowercase() || "comet" in it.id.lowercase()
-            }
-            Row(
-                modifier = Modifier.width(760.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Comet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = CinemaWhite)
-                    Text(
-                        if (cometInstalled) "Installed ✓ · provider manifest active" else "Fast debrid provider · cached-only and quality filters",
-                        fontSize = 11.sp,
-                        color = CinemaMuted
-                    )
-                }
-                DetailsButton(
-                    label = if (cometInstalled) "Reconfigure" else "Configure",
-                    emphasized = !cometInstalled,
-                    onClick = {
-                        onConfigureProvider("https://cometnet.elfhosted.com/configure")
-                    }
-                )
-            }
-
             Spacer(Modifier.height(12.dp))
 
             Spacer(Modifier.height(8.dp))

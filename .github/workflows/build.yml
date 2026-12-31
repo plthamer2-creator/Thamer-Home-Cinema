@@ -1,0 +1,85 @@
+name: Build APK
+
+# One workflow for everything: every push builds, tests and publishes a signed
+# release APK as a downloadable artifact. No workflow ever edits the code.
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Write API keys and signing key
+        env:
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$TMDB_READ_TOKEN" ]; then
+            echo "::error::TMDB_READ_TOKEN secret is missing"; exit 1
+          fi
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Release signing secrets are missing"; exit 1
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            printf 'TMDB_READ_TOKEN=%s\n' "$TMDB_READ_TOKEN"
+            printf 'OMDB_API_KEY=%s\n' "$OMDB_API_KEY"
+            printf 'RELEASE_STORE_FILE=%s\n' "$RUNNER_TEMP/release.jks"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$RELEASE_KEYSTORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "homecinema"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$RELEASE_KEYSTORE_PASSWORD"
+          } > local.properties
+
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testReleaseUnitTest --no-daemon --stacktrace
+
+      - name: Build signed release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Package APK
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          SHORT=$(git rev-parse --short HEAD)
+          NAME="HomeCinema-${VERSION}-${SHORT}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/${NAME}.apk"
+          echo "APK_NAME=${NAME}" >> "$GITHUB_ENV"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_NAME }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 60
+
+      - name: Clean up keys
+        if: always()
+        run: rm -f local.properties "$RUNNER_TEMP/release.jks"

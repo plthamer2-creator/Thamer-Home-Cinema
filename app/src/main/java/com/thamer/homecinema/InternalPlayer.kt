@@ -290,6 +290,9 @@ fun SourceSelectionScreen(
     var addonSubtitles by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<List<AddonSubtitle>>(emptyList()) }
     var addonLoading by remember(imdbId, mediaType, tmdbId, seasonNumber, episodeNumber) { mutableStateOf(false) }
     var directPlayback by remember(imdbId, tmdbId, seasonNumber, episodeNumber) { mutableStateOf<AddonStream?>(null) }
+    var resolvingLink by remember { mutableStateOf(false) }
+    var resolveMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(realDebridSession) {
         val current = realDebridSession
@@ -359,41 +362,10 @@ fun SourceSelectionScreen(
             val rawStreams = result.first
                 .distinctBy { it.url ?: it.externalUrl ?: it.youtubeId ?: it.title }
 
-            val rdSession = realDebridSession
-            val resolvedStreams = if (rdSession != null) {
-                coroutineScope {
-                    rawStreams.map { stream ->
-                        async {
-                            if (
-                                stream.url.isNullOrBlank() &&
-                                !stream.externalUrl.isNullOrBlank()
-                            ) {
-                                val resolved = RealDebridService.unrestrictLink(
-                                    session = rdSession,
-                                    link = stream.externalUrl!!
-                                )
-                                if (resolved != null) {
-                                    stream.copy(
-                                        url = resolved.downloadUrl,
-                                        title = resolved.filename ?: stream.title,
-                                        sizeBytes = resolved.fileSize ?: stream.sizeBytes,
-                                        sourceKind = "rd-resolved",
-                                        rdCached = true
-                                    )
-                                } else {
-                                    stream
-                                }
-                            } else {
-                                stream
-                            }
-                        }
-                    }.awaitAll()
-                }
-            } else {
-                rawStreams
-            }
-
-            addonStreams = resolvedStreams
+            // Links are no longer sent to Real-Debrid up front: debrid-configured
+            // addons already return direct URLs, and a hoster link is unrestricted
+            // only when the user actually picks it (see resolveAndPlay).
+            addonStreams = rawStreams
                 .sortedWith(
                     compareByDescending<AddonStream> { it.rdCached && it.playableInApp }
                         .thenByDescending { it.playableInApp }
@@ -544,9 +516,10 @@ fun SourceSelectionScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = if (realDebridConnected) "Real-Debrid connected · auto-resolve on" else "Real-Debrid not connected",
+                    text = resolveMessage
+                        ?: if (realDebridConnected) "Real-Debrid connected" else "Real-Debrid not connected",
                     fontSize = 12.sp,
-                    color = if (realDebridConnected) CinemaWhite else CinemaMuted
+                    color = if (resolveMessage != null || realDebridConnected) CinemaWhite else CinemaMuted
                 )
                 Spacer(Modifier.weight(1f))
                 if (!addonLoading && addonStreams.isNotEmpty()) {
@@ -602,13 +575,37 @@ fun SourceSelectionScreen(
                                 when {
                                     stream.playableInApp -> directPlayback = stream
                                     !stream.externalUrl.isNullOrBlank() -> {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    Uri.parse(stream.externalUrl)
+                                        val rdSession = realDebridSession
+                                        if (rdSession != null && !resolvingLink) {
+                                            resolvingLink = true
+                                            resolveMessage = "Opening link via Real-Debrid…"
+                                            scope.launch {
+                                                val resolved = RealDebridService.unrestrictLink(
+                                                    session = rdSession,
+                                                    link = stream.externalUrl.orEmpty()
                                                 )
-                                            )
+                                                resolvingLink = false
+                                                if (resolved != null) {
+                                                    resolveMessage = null
+                                                    directPlayback = stream.copy(
+                                                        url = resolved.downloadUrl,
+                                                        title = resolved.filename ?: stream.title,
+                                                        sizeBytes = resolved.fileSize ?: stream.sizeBytes,
+                                                        sourceKind = "rd-resolved"
+                                                    )
+                                                } else {
+                                                    resolveMessage = "Real-Debrid could not open this link. Try another source."
+                                                }
+                                            }
+                                        } else if (rdSession == null) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        Uri.parse(stream.externalUrl)
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1082,6 +1079,21 @@ fun Media3PlayerScreen(
             onProgress(player.currentPosition.coerceAtLeast(0L), duration)
             player.release()
         }
+    }
+
+    // Pause and save progress when the app goes to the background (Home button,
+    // input switch, screensaver). Previously playback kept running unseen.
+    DisposableEffect(player) {
+        val lifecycle = (context as? androidx.activity.ComponentActivity)?.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                val duration = player.duration.coerceAtLeast(0L)
+                if (duration > 0L) onProgress(player.currentPosition.coerceAtLeast(0L), duration)
+                player.playWhenReady = false
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
     }
 
     LaunchedEffect(controlsVisible, controlsPulse, showSubtitlePicker, showAudioPicker, showPicturePicker) {

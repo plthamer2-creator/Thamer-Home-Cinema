@@ -91,7 +91,8 @@ object AppStorage {
     fun loadAddons(context: Context): List<InstalledAddon> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ADDONS, "[]")
-            .orEmpty()
+            ?.let { SecureText.decrypt(it) }
+            ?: "[]"
 
         return runCatching {
             val arr = JSONArray(raw)
@@ -121,6 +122,7 @@ object AppStorage {
     fun loadRealDebridSession(context: Context): RealDebridSession? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(REAL_DEBRID_SESSION, null)
+            ?.let { SecureText.decrypt(it) }
             ?: return null
 
         return runCatching {
@@ -149,7 +151,7 @@ object AppStorage {
             put("refreshToken", session.refreshToken)
             put("expiresAtMs", session.expiresAtMs)
         }
-        prefs.edit().putString(REAL_DEBRID_SESSION, json.toString()).apply()
+        prefs.edit().putString(REAL_DEBRID_SESSION, SecureText.encrypt(json.toString())).apply()
     }
 
     fun saveAddons(context: Context, addons: List<InstalledAddon>) {
@@ -174,7 +176,7 @@ object AppStorage {
 
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(ADDONS, arr.toString())
+            .putString(ADDONS, SecureText.encrypt(arr.toString()))
             .apply()
     }
 
