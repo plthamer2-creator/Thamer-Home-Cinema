@@ -22,8 +22,8 @@ android {
         applicationId = "com.thamer.homecinema"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 11
+        versionName = "0.10.1"
         buildConfigField("String", "TMDB_READ_TOKEN", "\"" + tmdbReadToken + "\"")
         buildConfigField("String", "OMDB_API_KEY", "\"" + omdbApiKey + "\"")
     }
@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.androidx.tv.material)
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-exoplayer-dash:1.8.0")

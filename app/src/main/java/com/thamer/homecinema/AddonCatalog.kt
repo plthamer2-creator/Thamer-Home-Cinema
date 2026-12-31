@@ -107,6 +107,18 @@ object AddonCatalog {
         return "https://torrentio.strem.fun/$options/manifest.json"
     }
 
+    /** Asks Real-Debrid whether the API key is valid before building any addon URL. */
+    suspend fun isValidRealDebridKey(key: String): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = okhttp3.Request.Builder()
+                    .url("https://api.real-debrid.com/rest/1.0/user")
+                    .header("Authorization", "Bearer ${key.trim()}")
+                    .build()
+                okhttp3.OkHttpClient().newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+        }
+
     /**
      * Turns any link an addon's configure page tries to open into an
      * https manifest URL, or null if it is not an install link.

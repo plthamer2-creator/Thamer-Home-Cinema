@@ -1,5 +1,6 @@
 package com.thamer.homecinema
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,48 @@ internal fun RecommendedAddonsSection(
     val scope = rememberCoroutineScope()
     var rdKey by remember { mutableStateOf("") }
     var keyFocused by remember { mutableStateOf(false) }
+
+    var phoneReceiver by remember { mutableStateOf<PhoneKeyReceiver?>(null) }
+    var phoneUrl by remember { mutableStateOf<String?>(null) }
+
+    fun linkTorrentio(key: String) {
+        onBusy(true)
+        onStatus("Checking the Real-Debrid key…")
+        scope.launch {
+            if (!AddonCatalog.isValidRealDebridKey(key)) {
+                onStatus("Real-Debrid rejected this key. Copy it again from real-debrid.com/apitoken.")
+                onBusy(false)
+                return@launch
+            }
+            onStatus("Linking Torrentio to Real-Debrid…")
+            val addon = AddonService.loadManifest(AddonCatalog.torrentioManifestFor(key))
+            if (addon == null) {
+                onStatus("Torrentio did not respond. Try again in a minute.")
+            } else {
+                // Replace any older Torrentio copy (e.g. one with a previous key).
+                val withoutOld = installedAddons.filterNot { "torrentio" in it.id.lowercase() }
+                val updated = (withoutOld + addon).sortedBy { it.name.lowercase() }
+                AppStorage.saveAddons(context, updated)
+                onAddonsChanged(updated)
+                rdKey = ""
+                onStatus("Torrentio linked to Real-Debrid ✓")
+            }
+            onBusy(false)
+        }
+    }
+
+    // While the QR panel is open, wait for the key from the phone.
+    androidx.compose.runtime.LaunchedEffect(phoneReceiver) {
+        val receiver = phoneReceiver ?: return@LaunchedEffect
+        val key = receiver.awaitKey()
+        receiver.stop()
+        phoneReceiver = null
+        phoneUrl = null
+        if (!key.isNullOrBlank()) linkTorrentio(key)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { phoneReceiver?.stop() }
+    }
 
     fun save(addon: InstalledAddon) {
         val updated = (installedAddons.filterNot { it.id == addon.id } + addon)
@@ -120,26 +165,63 @@ internal fun RecommendedAddonsSection(
                 emphasized = false,
                 label = if (busy) "Linking…" else "Link Torrentio",
                 enabled = !busy && rdKey.length >= 20,
+                onClick = { linkTorrentio(rdKey) }
+            )
+            DetailsButton(
+                emphasized = true,
+                label = if (phoneUrl != null) "Close QR" else "From phone (QR)",
+                enabled = !busy,
                 onClick = {
-                    onBusy(true)
-                    onStatus("Linking Torrentio to Real-Debrid…")
-                    scope.launch {
-                        val addon = AddonService.loadManifest(AddonCatalog.torrentioManifestFor(rdKey))
-                        if (addon == null) {
-                            onStatus("Torrentio did not respond. Check the key and try again.")
+                    if (phoneReceiver != null) {
+                        phoneReceiver?.stop()
+                        phoneReceiver = null
+                        phoneUrl = null
+                    } else {
+                        val receiver = PhoneKeyReceiver()
+                        val url = runCatching { receiver.start() }.getOrNull()
+                        if (url == null) {
+                            onStatus("The TV is not on a network the phone can reach.")
                         } else {
-                            // Replace any older Torrentio copy (e.g. one with a previous key).
-                            val withoutOld = installedAddons.filterNot { "torrentio" in it.id.lowercase() }
-                            val updated = (withoutOld + addon).sortedBy { it.name.lowercase() }
-                            AppStorage.saveAddons(context, updated)
-                            onAddonsChanged(updated)
-                            rdKey = ""
-                            onStatus("Torrentio linked to Real-Debrid.")
+                            phoneUrl = url
+                            phoneReceiver = receiver
+                            onStatus(null)
                         }
-                        onBusy(false)
                     }
                 }
             )
+        }
+
+        phoneUrl?.let { url ->
+            val qr = remember(url) { PhoneKeyReceiver.qrBitmap(url).asImageBitmap() }
+            Row(
+                modifier = Modifier
+                    .width(760.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF12161C))
+                    .padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    bitmap = qr,
+                    contentDescription = "QR code to enter the key from your phone",
+                    modifier = Modifier
+                        .size(200.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Scan with your phone camera", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(
+                        "1. The phone must be on the same Wi-Fi as the TV.\n" +
+                            "2. Paste your Real-Debrid API key on the page that opens.\n" +
+                            "3. Press Send. Torrentio is linked here automatically.",
+                        fontSize = 13.sp,
+                        color = Color(0xFFB8C2CC)
+                    )
+                    Text(url, fontSize = 12.sp, color = Color(0xFF8FE3CF))
+                    Text("Waiting for the phone…", fontSize = 12.sp, color = Color(0xFF8C97A3))
+                }
+            }
         }
 
         AddonCatalog.addons.forEach { entry ->
